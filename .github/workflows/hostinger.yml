@@ -43,7 +43,8 @@ jobs:
 
       - name: Publish this build
         run: |
-          rsync -a --delete --exclude='.git/' hostinger/ release/
+          rsync -a --checksum --delete --exclude='.git/' hostinger/ release/
+          cmp hostinger/revision.txt release/revision.txt
           cd release
           current=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
           if [ "$current" != "$GITHUB_SHA" ]; then exit 0; fi
