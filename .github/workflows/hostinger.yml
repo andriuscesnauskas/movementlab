@@ -1,0 +1,55 @@
+name: Prepare Hostinger release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prepare-hostinger-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Build and verify the site
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          find hostinger -type f -name '*.php' -print0 | xargs -0 -r -n1 php -l
+          test -s hostinger/app.js
+          test -s hostinger/app.css
+          printf '%s\n' "$GITHUB_SHA" > hostinger/revision.txt
+
+      - name: Check out deployment branch
+        uses: actions/checkout@v4
+        with:
+          ref: hostinger
+          path: release
+
+      - name: Publish this build
+        run: |
+          rsync -a --delete --exclude='.git/' hostinger/ release/
+          cd release
+          current=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+          if [ "$current" != "$GITHUB_SHA" ]; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add --all
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Deploy $GITHUB_SHA"
+          git push origin HEAD:refs/heads/hostinger
