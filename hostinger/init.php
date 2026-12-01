@@ -77,7 +77,9 @@ function getProgram(PDO $db): array {
 
 function tvSnapshot(array $state): array {
     $screen = $state['screen']['value'];
-    return ['program'=>$state['programs'][$screen['day']]['value'], 'screen'=>$screen, 'now'=>$state['now']];
+    $titles = array_map(fn($record) => $record['value']['title'], $state['programs']);
+    return ['program'=>$state['programs'][$screen['day']]['value'], 'dayTitles'=>$titles,
+        'screen'=>$screen, 'screenRevision'=>$state['screen']['revision'], 'now'=>$state['now']];
 }
 
 function saveScreen(PDO $db, array $screen, int $revision): void {
@@ -112,7 +114,11 @@ function workoutCommand(PDO $db, array $cmd): array {
     if ($section==='screen') {
         $s=$record['value']; $now=$state['now'];
         $left=$s['endsAt']===null?$s['remaining']:max(0,min($s['remaining'],$s['endsAt']-$now));
-        if ($op==='day' && $s['day']!==checkedDay($cmd['day']??null)) $s=['day'=>$cmd['day'],'remaining'=>HOUR_MS,'endsAt'=>null,'paused'=>false];
+        if ($op==='day') {
+            $day=checkedDay($cmd['day']??null);
+            if ($s['day']===$day) return $state;
+            $s=['day'=>$day,'remaining'=>HOUR_MS,'endsAt'=>null,'paused'=>false];
+        }
         if ($op==='reset') $s=array_merge($s,['remaining'=>HOUR_MS,'endsAt'=>null,'paused'=>false]);
         if ($op==='pause') $s=array_merge($s,['remaining'=>$left,'endsAt'=>null,'paused'=>true]);
         if ($op==='start' && ($s['endsAt']===null || $s['endsAt']<=$now)) $s=array_merge($s,['remaining'=>$left?:HOUR_MS,'endsAt'=>$now+($left?:HOUR_MS),'paused'=>false]);

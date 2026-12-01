@@ -99,6 +99,12 @@ try {
         });
         http_response_code(204); exit;
     }
+    if ($path==='/api/tv' && $writing) {
+        if (count($cmd)!==2 || !is_int($cmd['revision']??null)) fail(400,'Netinkamas dienos pasirinkimas.');
+        $day=checkedDay($cmd['day']??null);
+        $state=transact($db,fn()=>workoutCommand($db,['type'=>'day','day'=>$day,'revision'=>$cmd['revision']]));
+        jsonReply(tvSnapshot($state));
+    }
     if ($path==='/api/programa') jsonReply($writing?transact($db,fn()=>workoutCommand($db,$cmd)):getProgram($db));
     if ($path==='/api/rezultatai' || $path==='/rezultatai') {
         if (!$isApi && $writing) fail(405,'Netinkamas veiksmas.');

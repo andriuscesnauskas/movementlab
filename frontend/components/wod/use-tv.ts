@@ -19,9 +19,38 @@ export function useTVOpening() {
 export function useTV(initial: TVSnapshot) {
   const [snapshot, setSnapshot] = useState(initial);
   const [offline, setOffline] = useState(false);
+  const [message, setMessage] = useState("");
+  const changing = useRef(false);
   const offset = useRef(initial.now - Date.now());
   const join = useTVOpening();
   const day = snapshot.screen.day;
+  const accept = useCallback((data: TVSnapshot, sent: number) => {
+    offset.current = data.now - (sent + Date.now()) / 2;
+    setSnapshot(old => data.screenRevision < old.screenRevision ||
+      (data.screenRevision === old.screenRevision && data.now < old.now) ? old : data);
+    setOffline(false);
+  }, []);
+
+  async function selectDay(next: DayId) {
+    if (changing.current || next === day) return;
+    changing.current = true;
+    setMessage("");
+    const sent = Date.now();
+    try {
+      const res = await fetch("/api/tv", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ day: next, revision: snapshot.screenRevision }),
+      });
+      if (res.status === 409) {
+        setMessage("Ekranas ką tik atsinaujino. Pasirink dieną dar kartą.");
+        return;
+      }
+      if (!res.ok) throw new Error();
+      accept(await res.json(), sent);
+    } catch {
+      setMessage("Dienos pakeisti nepavyko. Patikrink ryšį ir bandyk dar kartą.");
+    } finally { changing.current = false; }
+  }
   useEffect(() => {
     const controller = new AbortController();
     let pending = false;
@@ -35,9 +64,7 @@ export function useTV(initial: TVSnapshot) {
         if (!res.ok) throw new Error();
         const data = await res.json() as TVSnapshot;
         if (controller.signal.aborted) return;
-        offset.current = data.now - (sent + Date.now()) / 2;
-        setSnapshot(data);
-        setOffline(false);
+        accept(data, sent);
       } catch {
         if (!controller.signal.aborted) setOffline(true);
       } finally { pending = false; }
@@ -51,6 +78,6 @@ export function useTV(initial: TVSnapshot) {
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("online", refresh);
     };
-  }, [day, join]);
-  return { snapshot, offline, offset };
+  }, [accept, day, join]);
+  return { snapshot, offline, offset, message, selectDay };
 }

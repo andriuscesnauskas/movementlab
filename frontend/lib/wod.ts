@@ -18,7 +18,7 @@ export type Group = Program["W"];
 export type Screen = { day: DayId; remaining: number; endsAt: number | null; paused?: boolean };
 export type Version<T> = { revision: number; value: T };
 export type Snapshot = { programs: Record<DayId, Version<Program>>; warmup: Version<Warmup>; screen: Version<Screen>; now: number };
-export type TVSnapshot = { program: Program; screen: Screen; now: number };
+export type TVSnapshot = { program: Program; dayTitles: Record<DayId, string>; screen: Screen; screenRevision: number; now: number };
 export const hour = 3600_000;
 export function initialState(): Snapshot {
   return {
