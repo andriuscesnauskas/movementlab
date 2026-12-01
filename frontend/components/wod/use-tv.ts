@@ -32,7 +32,8 @@ export function useTV(initial: TVSnapshot) {
   }, []);
 
   async function selectDay(next: DayId) {
-    if (changing.current || next === day) return;
+    if (changing.current) return false;
+    if (next === day) return true;
     changing.current = true;
     setMessage("");
     const sent = Date.now();
@@ -43,12 +44,14 @@ export function useTV(initial: TVSnapshot) {
       });
       if (res.status === 409) {
         setMessage("Ekranas ką tik atsinaujino. Pasirink dieną dar kartą.");
-        return;
+        return false;
       }
       if (!res.ok) throw new Error();
       accept(await res.json(), sent);
+      return true;
     } catch {
       setMessage("Dienos pakeisti nepavyko. Patikrink ryšį ir bandyk dar kartą.");
+      return false;
     } finally { changing.current = false; }
   }
   useEffect(() => {

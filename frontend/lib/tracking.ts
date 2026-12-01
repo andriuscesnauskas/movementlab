@@ -47,6 +47,7 @@ export const resultKey = (clientId: string, movementId: string, week: number) =>
 export const trackingCommand = z.discriminatedUnion("type", [
   z.object({ type: z.literal("cycle"), start: dateSchema }),
   z.object({ type: z.literal("client"), client, previous: client.nullable() }),
+  z.object({ type: z.literal("deleteClient"), previous: client }),
   z.object({ type: z.literal("sheet"), cycle: dateSchema, day: z.enum(days), results: z.array(result).max(10000), visibility: z.array(visibility).max(24) }),
 ]);
 export type TrackingCommand = z.infer<typeof trackingCommand>;

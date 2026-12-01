@@ -31,6 +31,12 @@
 .admin .track-checks input { width: 16px; height: 16px; flex: none; align-self: flex-start; margin: 2px 0; accent-color: var(--mint); }
 .track-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 10px 0 3px; }
 .track-form label:nth-child(3) { flex: 1; min-width: 180px; }
+.track-filters > .track-client-filter { margin-left: 0; }
+.client-modes { width: fit-content; margin: 8px 0; }
+.admin .client-checks label { align-items: center; min-height: 32px; cursor: pointer; }
+.admin .client-checks input { align-self: center; }
+.tracker-ipad .client-checks label { min-height: 44px; }
+.track-form .track-delete { color: #ffb3af; border-color: #805052; }
 .track-sheet-title { margin: 27px 0 14px; justify-content: space-between; }
 .track-sheet-title h2 { font-size: 24px; letter-spacing: -.035em; }
 .track-sheet-title > span,.track-group-title > span { font-size: 14px; color: var(--muted); }

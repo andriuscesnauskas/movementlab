@@ -38,6 +38,22 @@ function cycleProgram(PDO $db,string $cycle,string $day): array {
     if ($raw===false) fail(404,'Ciklas nerastas.');
     return json_decode($raw,true,512,JSON_THROW_ON_ERROR)[$day];
 }
+function deleteClient(PDO $db,array $previous): void {
+    $id=$previous['id'];
+    $saved=query($db,'SELECT id,name,division,notes FROM tracking_clients WHERE id=?',[$id])->fetch();
+    if (!$saved) return;
+    if ($saved!=$previous) fail(409,'Kliento duomenys pasikeitė kitame įrenginyje.');
+    $sheets=query($db,'SELECT cycle,day,payload FROM tracking_sheets WHERE instr(payload,?)>0',[$id])->fetchAll();
+    foreach ($sheets as $row) {
+        $sheet=json_decode($row['payload'],true,512,JSON_THROW_ON_ERROR);
+        $results=array_filter($sheet['results'],fn($key)=>!str_starts_with($key,$id.'/'),ARRAY_FILTER_USE_KEY);
+        if (count($results)===count($sheet['results'])) continue;
+        $sheet['results']=(object)$results;
+        query($db,'UPDATE tracking_sheets SET payload=?,revision=revision+1 WHERE cycle=? AND day=?',
+            [packed($sheet),$row['cycle'],$row['day']]);
+    }
+    query($db,'DELETE FROM tracking_clients WHERE id=?',[$id]);
+}
 function sheet(PDO $db,string $cycle,string $day): array {
     $row=query($db,'SELECT revision,payload FROM tracking_sheets WHERE cycle=? AND day=?',[$cycle,$day])->fetch();
     $s=$row?json_decode($row['payload'],true,512,JSON_THROW_ON_ERROR):['results'=>[],'hidden'=>[]];
@@ -59,6 +75,10 @@ function trackingView(PDO $db,?string $cycle,string $day): array {
 }
 function trackChange(PDO $db,array $cmd,?string &$cycle,string &$day): void {
     $op=$cmd['type']??'';
+    if ($op==='deleteClient') {
+        deleteClient($db,checkedClient($cmd['previous']??null));
+        return;
+    }
     if ($op==='cycle') {
         $cycle=cycleDate($cmd['start']??null);
         makeCycle($db,$cycle);

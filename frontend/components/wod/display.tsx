@@ -22,8 +22,7 @@ function DaySwitch({ current, title, onChoose, disabled }: {
 export default function Display({ initial }: { initial: TVSnapshot }) {
   const { snapshot, offline, offset, message, selectDay } = useTV(initial);
   return <DisplayView program={snapshot.program} screen={snapshot.screen} offset={offset} initialNow={initial.now}
-    offline={offline} message={message} dayControls={<DaySwitch current={snapshot.screen.day}
-      title={id => snapshot.dayTitles[id]} onChoose={selectDay}/>}/>;
+    offline={offline} message={message} dayTitle={id => snapshot.dayTitles[id]} selectDay={selectDay}/>;
 }
 
 export function OwnerDisplay({ initial }: { initial: Snapshot }) {
@@ -32,20 +31,21 @@ export function OwnerDisplay({ initial }: { initial: Snapshot }) {
   const screen = snapshot.screen.value;
   const allowed = sync === "ready" && !busy;
   const running = screen.endsAt !== null && screen.endsAt > Math.max(initial.now, snapshot.now);
-  const dayControls = <DaySwitch current={screen.day} title={id => snapshot.programs[id].value.title} disabled={!allowed}
-    onChoose={id => { if (id !== screen.day) void send({ type: "day", day: id, revision: snapshot.screen.revision }); }}/>;
   const controls = <><button className="icon-btn" title={running ? "Pristabdyti laikmatį" : "Paleisti laikmatį"} aria-label={running ? "Pristabdyti laikmatį" : "Paleisti laikmatį"} disabled={!allowed}
           onClick={() => void send({ type: running ? "pause" : "start", revision: snapshot.screen.revision })}>{running ? <Pause/> : <Play/>}</button>
         <button className="icon-btn" title="Atstatyti laikmatį" aria-label="Atstatyti laikmatį" disabled={!allowed}
           onClick={() => void send({ type: "reset", revision: snapshot.screen.revision })}><RotateCcw/></button>
         <a className="tool-link" href="/"><Pencil/>Administravimas</a></>;
   return <DisplayView program={snapshot.programs[screen.day].value} screen={screen} initialNow={initial.now} offset={offset}
-    dayControls={dayControls} controls={controls} offline={sync === "offline"} message={message}/>;
+    dayTitle={id => snapshot.programs[id].value.title} daysDisabled={!allowed}
+    selectDay={async id => id === screen.day || !!(await send({type:"day", day:id, revision:snapshot.screen.revision}))}
+    controls={controls} offline={sync === "offline"} message={message}/>;
 }
 
-function DisplayView({ program, screen, offset, initialNow, offline, dayControls, controls, message }: {
+function DisplayView({ program, screen, offset, initialNow, offline, dayTitle, selectDay, daysDisabled, controls, message }: {
   program: Program; screen: Screen; offset: { current: number }; initialNow: number; offline: boolean;
-  dayControls: ReactNode; controls?: ReactNode; message?: string;
+  dayTitle: (day: DayId) => string; selectDay: (day: DayId) => Promise<boolean>; daysDisabled?: boolean;
+  controls?: ReactNode; message?: string;
 }) {
   const now = useTime(offset, screen.endsAt !== null, initialNow);
   const left = timeLeft(screen, now);
@@ -60,12 +60,17 @@ function DisplayView({ program, screen, offset, initialNow, offline, dayControls
   }, []);
   const enter = useCallback(() => {
     setPresenting(true); setReveal(false);
-    requestTVFullscreen();
+    return requestTVFullscreen();
   }, [requestTVFullscreen]);
   const leave = useCallback(() => {
     setPresenting(false); setReveal(false);
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
   }, []);
+  async function chooseDay(day: DayId) {
+    // Request native fullscreen while the remote's OK press still counts as a user gesture.
+    const fullscreen = enter();
+    if (!await selectDay(day)) { await fullscreen; leave(); }
+  }
   useEffect(() => { requestTVFullscreen(); }, [requestTVFullscreen]);
   useEffect(() => {
     if (!presenting) root.current?.querySelector<HTMLButtonElement>('.day-switch button[aria-pressed="true"]')?.focus();
@@ -100,7 +105,7 @@ function DisplayView({ program, screen, offset, initialNow, offline, dayControls
   return <main className={"display" + (presenting ? " presenting" : "")} ref={root} onPointerMove={showExit} onPointerDown={showExit}>
     <div className="stage" onClick={presenting ? requestTVFullscreen : undefined}><Board program={program} remaining={left}/></div>
     {!presenting && <nav className="rail" aria-label="TV ekrano valdymas">
-      {dayControls}
+      <DaySwitch current={screen.day} title={dayTitle} onChoose={chooseDay} disabled={daysDisabled}/>
       <div className="rail-actions">
         {controls}
         <button className="primary" onClick={enter}><Maximize/>Visas ekranas</button>
