@@ -1,0 +1,9 @@
+DirectoryIndex index.php
+Options -Indexes
+RewriteEngine On
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !^https$ [NC]
+RewriteRule ^ https://admin.movementlab.lt%{REQUEST_URI} [R=308,END]
+RewriteRule ^(?:\.git|frontend|scripts)(?:/|$) - [F,END,NC]
+RewriteRule ^(?:\.ht|.*\.(?:sqlite|sqlite3|db|env|bak|sql)(?:[-.].*)?$) - [F,END,NC]
+RewriteRule ^(?:api(?:/.*)?|wod/?|rezultatai/?|atsijungti/?|admin(?:/rezultatai)?/?)$ index.php [END]

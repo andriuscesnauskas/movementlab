@@ -1,0 +1,17 @@
+{
+  "name": "movementlab",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "esbuild frontend/main.tsx --bundle --platform=browser --target=es2018 --jsx=automatic --minify --outfile=hostinger/app.js"
+  },
+  "dependencies": {
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "lucide-react": "1.31.0",
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.0"
+  }
+}

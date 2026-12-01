@@ -1,0 +1,124 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/init.php';
+require __DIR__.'/tracking.php';
+
+function htmlStart(string $title): void {
+    header('Content-Type: text/html; charset=utf-8');
+    echo '<!doctype html><html lang="lt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/app.css?v='.filemtime(__DIR__.'/app.css').'"><title>'.$title.' · Movement LAB</title></head><body>';
+}
+function jsonReply(mixed $value,int $status=200): never {
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    echo packed($value);
+    exit;
+}
+function loginForm(string $path,string $error=''): never {
+    htmlStart('Prisijungimas');
+    echo '<main class="auth"><form method="post" action="'.$path.'"><img src="/movement-lab-white.png" alt="Movement LAB"><h1>Administravimas</h1><label for="password">Slaptažodis</label><input id="password" name="password" type="password" maxlength="256" autocomplete="current-password" required><p role="status">'.htmlspecialchars($error,ENT_QUOTES).'</p><button class="primary">Prisijungti</button></form></main></body></html>';
+    exit;
+}
+function mountPage(string $page,string $title,mixed $data): never {
+    htmlStart($title);
+    echo '<div id="app" data-page="'.$page.'"></div><script id="initial" type="application/json">'.json_encode($data,JSON_THROW_ON_ERROR|JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT).'</script><script defer src="/app.js?v='.filemtime(__DIR__.'/app.js').'"></script></body></html>';
+    exit;
+}
+function sessionOpen(): void {
+    session_name('__Host-mlab');
+    ini_set('session.use_strict_mode','1');
+    session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Strict']);
+    session_start();
+}
+
+$path=rtrim(parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH),'/') ?: '/';
+$method=$_SERVER['REQUEST_METHOD'];
+$isApi=str_starts_with($path,'/api/');
+header('Cache-Control: private, no-store, max-age=0');
+header('X-LiteSpeed-Cache-Control: no-cache');
+header('X-Robots-Tag: noindex, nofollow');
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: same-origin');
+header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+
+try {
+    if (!in_array($path,['/','/admin','/admin/rezultatai','/rezultatai','/wod','/atsijungti','/api/programa','/api/rezultatai','/api/tv','/api/tv/session'],true)) fail(404,'Puslapis nerastas.');
+    if ($path==='/admin' || $path==='/admin/rezultatai') { header('Location: '.($path==='/admin'?'/':'/rezultatai'),true,308); exit; }
+    if (!in_array($method,['GET','POST','HEAD'],true)) fail(405,'Šis veiksmas negalimas.');
+    $writing=$method==='POST';
+    if ($writing && isset($_SERVER['HTTP_ORIGIN']) && $_SERVER['HTTP_ORIGIN']!=='https://'.($_SERVER['HTTP_HOST']??'')) fail(403,'Netinkama užklausos kilmė.');
+    $tvApi=$path==='/api/tv' || $path==='/api/tv/session';
+    $private=!$tvApi && $path!=='/wod';
+    $owner=false;
+    if ($private || ($path==='/wod' && isset($_COOKIE['__Host-mlab']))) {
+        sessionOpen();
+        $owner=($_SESSION['owner_until']??0)>time();
+        if ($path==='/atsijungti') {
+            if (!$writing) fail(405,'Atsijungimui naudok mygtuką.');
+            $_SESSION=[]; session_destroy();
+            setcookie('__Host-mlab','',['expires'=>1,'path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Strict']);
+            header('Location: /',true,303); exit;
+        }
+        if ($private && !$owner && $isApi) jsonReply(['error'=>'Prisijunk prie administravimo.'],401);
+        if ($private && !$owner && !$writing) loginForm($path);
+        if ($private && !$owner) {
+            $db=database();
+            $candidate=$_POST['password']??'';
+            if (!is_string($candidate) || strlen($candidate)>256) fail(400,'Patikrink slaptažodį.');
+            $bucket=hash('sha256',$_SERVER['REMOTE_ADDR']??'local');
+            $allowed=transact($db,function() use ($db,$bucket){
+                $now=time();
+                query($db,'DELETE FROM login_attempts WHERE expires<=?',[$now]);
+                $count=query($db,'SELECT attempts FROM login_attempts WHERE bucket=?',[$bucket])->fetchColumn();
+                if ($count!==false && $count>=12) return false;
+                query($db,'INSERT INTO login_attempts(bucket,attempts,expires) VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET attempts=attempts+1',[$bucket,$now+900]);return true;
+            });
+            if (!$allowed) { http_response_code(429); loginForm($path,'Per daug bandymų. Pabandyk po 15 minučių.'); }
+            $hash=query($db,"SELECT value FROM studio_config WHERE name='password_hash'")->fetchColumn();
+            if (!$hash || !password_verify($candidate,$hash)) { http_response_code(401); loginForm($path,'Slaptažodis netinka.'); }
+            query($db,'DELETE FROM login_attempts WHERE bucket=?',[$bucket]);
+            session_regenerate_id(true); $_SESSION['owner_until']=time()+43200;
+            header('Location: '.$path,true,303); exit;
+        }
+        session_write_close();
+    }
+    $db=database();
+    if ($writing && $isApi) {
+        if (!str_starts_with(strtolower($_SERVER['CONTENT_TYPE']??''),'application/json')) fail(415,'Reikalinga JSON užklausa.');
+        $body=file_get_contents('php://input',false,null,0,3500001);
+        if (strlen($body)>3500000) fail(413,'Užklausa per didelė.');
+        $cmd=json_decode($body,true);
+        if (!is_array($cmd)) fail(400,'Patikrink įvestus duomenis.');
+    }
+    if ($path==='/api/tv/session' && $writing) {
+        if (array_keys($cmd)!==['day']) fail(400,'Netinkama treniruotė.');
+        $day=checkedDay($cmd['day']);
+        transact($db,function() use ($db,$day) {
+            $state=getProgram($db); $r=$state['screen']; $s=$r['value'];
+            if ($s['day']!==$day || ($s['paused']??false) || ($s['endsAt']===null && $s['remaining']!==HOUR_MS) || ($s['endsAt']!==null && $s['endsAt']>$state['now'])) return;
+            saveScreen($db,['day'=>$day,'remaining'=>HOUR_MS,'endsAt'=>$state['now']+HOUR_MS],$r['revision']);
+        });
+        http_response_code(204); exit;
+    }
+    if ($path==='/api/programa') jsonReply($writing?transact($db,fn()=>workoutCommand($db,$cmd)):getProgram($db));
+    if ($path==='/api/rezultatai' || $path==='/rezultatai') {
+        if (!$isApi && $writing) fail(405,'Netinkamas veiksmas.');
+        $day=checkedDay($_GET['day']??'a'); $cycle=isset($_GET['cycle'])?cycleDate($_GET['cycle']):null;
+        if ($writing) transact($db,function() use ($db,$cmd,&$cycle,&$day){trackChange($db,$cmd,$cycle,$day);});
+        $v=trackingView($db,$cycle,$day);
+        if ($isApi) jsonReply($v);
+        mountPage('results','Klientų rezultatai',$v);
+    }
+    if ($writing || $path==='/api/tv/session') fail(405,'Netinkamas veiksmas.');
+    if ($path==='/') mountPage('admin','Administravimas',null);
+    $state=getProgram($db);
+    if ($path==='/api/tv') jsonReply(tvSnapshot($state));
+    mountPage($owner?'ownerTV':'tv','TV ekranas',$owner?$state:tvSnapshot($state));
+} catch (Throwable $e) {
+    $known=$e instanceof DomainException;
+    $status=$known?$e->getCode():500;
+    $msg=$known?$e->getMessage():'Nepavyko pasiekti studijos duomenų.';
+    if (!$known) error_log('Movement LAB: '.get_class($e).' in '.basename($e->getFile()).'('.$e->getLine().')');
+    if ($isApi) jsonReply(['error'=>$msg],$status);
+    http_response_code($status); htmlStart('Movement LAB');
+    echo '<main class="auth"><p>'.htmlspecialchars($msg,ENT_QUOTES).'</p></main></body></html>';
+}
