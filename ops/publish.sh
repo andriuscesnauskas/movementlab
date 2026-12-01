@@ -42,6 +42,7 @@ if [[ -n "$previous" ]]; then
     git --git-dir="$cache" ls-tree -r --name-only -z "$previous" > "$stage/old-files"
 fi
 
+cat "$stage/old-files" "$stage/new-files" > "$stage/managed-files"
 while IFS= read -r -d '' file; do
     case "/$file/" in */.well-known/*|*/.git/*|*/../*|*/./*|*//*|*.sqlite/*|*.sqlite-*/*) exit 1 ;; esac
     target="$live/$file"
@@ -55,7 +56,7 @@ while IFS= read -r -d '' file; do
         mkdir -p -- "$(dirname "$stage/backup/$file")"
         cp -p -- "$target" "$stage/backup/$file"
     fi
-done < <(cat "$stage/old-files" "$stage/new-files")
+done < "$stage/managed-files"
 
 rollback() {
     local file
