@@ -2,10 +2,16 @@
 
 Administravimas veikia adresu `/`, studijos ekranas – `/wod`, klientų rezultatų lentelė – `/rezultatai`. Abu privatūs puslapiai naudoja tą pačią savininko sesiją.
 
-## Diegimas
+## Automatinis diegimas
 
-Naudojama PHP 8.1 arba naujesnė versija, PDO SQLite ir Apache arba LiteSpeed perrašymo taisyklės. `npm ci` ir `npm run build` paruošia failus kataloge `hostinger/`. Šio katalogo turinys sudaro diegimo šaką `hostinger`.
+Svetainės pakeitimus įrašyk į `main` arba į ją sujunk pakeitimų užklausą. „GitHub Actions“ surenka svetainę, patikrina PHP failus ir išsaugo paruoštą versiją šakoje `hostinger`. Surinkimo eigą rodo [diegimų istorija](https://github.com/andriuscesnauskas/movementlab/actions/workflows/hostinger.yml).
 
-Po pakeitimų įrašyk atnaujintus failus į `main`. Diegimo šakos darbo katalogą sukurk komanda `git worktree add ../movementlab-deploy hostinger`. Jame paleisk `git restore --source=main:hostinger --staged --worktree -- .`, patikrink `git diff --cached` ir įrašyk bei išsiųsk pakeitimus į `origin/hostinger`. Šios šakos turinį įkelk į subdomeno katalogą `public_html/admin`.
+„Hostinger“ kas minutę patikrina `hostinger` šaką. Paruoštus failus jis diegia į `public_html/admin`. Jei „GitHub“ patikra nepavyksta, serveryje toliau veikia ankstesnė versija. Įdiegtą `main` pakeitimo numerį rodo [svetainės versija](https://admin.movementlab.lt/revision.txt).
 
-Privati `studio.sqlite` duomenų bazė laikoma kataloge `movementlab-private`, greta `public_html`. Kelią taip pat galima nurodyti kintamuoju `MOVEMENTLAB_DATABASE`. Duomenų bazėje saugomi klientai, rezultatai, treniruočių programa ir savininko slaptažodžio maiša. Prieš perkeliant ar atkuriant patikrink kopiją ir pasirinktą katalogą.
+Treniruočių programos, klientų rezultatai ir prisijungimo duomenys saugomi privačiame `movementlab-private/studio.sqlite` faile greta `public_html`. Pakeitimus administravimo skiltyje galima išsaugoti bet kuriuo metu.
+
+## Priežiūra
+
+- Vietiniam surinkimui naudok `npm ci` ir `npm run build`. Svetainė naudoja PHP 8.3 ir PDO SQLite.
+- Norėdamas grąžinti ankstesnį pakeitimą, į `main` įrašyk jį atšaukiantį `git revert`. Jis bus įdiegtas ta pačia tvarka.
+- „Hostinger“ skiltyje „Cron užduotys“ įjungta viena kasminutė užduotis, paleidžianti `/bin/bash` su `movementlab-deploy/publish.sh`. Šis katalogas yra greta `public_html`. Jame laikoma privati diegimo būsena. Įdiegto scenarijaus kopija saugoma `ops/publish.sh`.
