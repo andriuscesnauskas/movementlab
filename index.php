@@ -5,7 +5,7 @@ require __DIR__.'/tracking.php';
 
 function htmlStart(string $title): void {
     header('Content-Type: text/html; charset=utf-8');
-    echo '<!doctype html><html lang="lt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/app.css?v='.filemtime(__DIR__.'/app.css').'"><title>'.$title.' · Movement LAB</title></head><body>';
+    echo '<!doctype html><html lang="lt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><link rel="icon" type="image/png" href="/favicon.png?v='.filemtime(__DIR__.'/favicon.png').'"><link rel="stylesheet" href="/app.css?v='.filemtime(__DIR__.'/app.css').'"><title>'.$title.' · Movement LAB</title></head><body>';
 }
 function jsonReply(mixed $value,int $status=200): never {
     http_response_code($status);
