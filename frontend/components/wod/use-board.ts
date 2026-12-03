@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { initialState, type Command, type DayId, type Snapshot } from "../../lib/wod";
 
-export function useBoard(initial?: Snapshot, joinTV?: (day: DayId) => Promise<void>) {
+export function useBoard(initial?: Snapshot, joinTV?: (day: DayId) => Promise<void>, planId?: number) {
   const [snapshot, setSnapshot] = useState(() => initial ?? initialState());
   const [sync, setSync] = useState<"loading" | "ready" | "login" | "offline">("loading");
   const [message, setMessage] = useState("");
@@ -12,13 +12,15 @@ export function useBoard(initial?: Snapshot, joinTV?: (day: DayId) => Promise<vo
   const locked = useRef(false);
   const accepted = useRef(0);
   const sequence = useRef(0);
+  const url = planId ? "/api/programa?plan=" + planId : "/api/programa";
 
   const accept = useCallback((data: Snapshot, order: number, sent: number) => {
     if (order < accepted.current) return;
     accepted.current = order;
     offset.current = data.now - (sent + Date.now()) / 2;
     setSnapshot(old => {
-      const newer = { ...old, programs: { ...old.programs }, now: data.now };
+      if (data.planId !== old.planId) return data;
+      const newer = { ...data, programs: { ...old.programs }, screen: old.screen, warmup: old.warmup };
       if (data.warmup.revision >= old.warmup.revision) newer.warmup = data.warmup;
       for (const id of ["a", "b", "c"] as const) {
         if (data.programs[id].revision >= old.programs[id].revision) newer.programs[id] = data.programs[id];
@@ -36,12 +38,12 @@ export function useBoard(initial?: Snapshot, joinTV?: (day: DayId) => Promise<vo
     try {
       if (joinTV) await joinTV(day);
       const sent = Date.now();
-      const res = await fetch("/api/programa", { cache: "no-store" });
+      const res = await fetch(url, { cache: "no-store" });
       if (res.status === 401) { if (order >= accepted.current) setSync("login"); return; }
       if (!res.ok) throw new Error();
       accept(await res.json(), order, sent);
     } catch { if (order >= accepted.current) setSync("offline"); }
-  }, [accept, day, joinTV]);
+  }, [accept, day, joinTV, url]);
 
   useEffect(() => {
     void refresh();
@@ -58,7 +60,7 @@ export function useBoard(initial?: Snapshot, joinTV?: (day: DayId) => Promise<vo
     const order = ++sequence.current;
     const sent = Date.now();
     try {
-      const res = await fetch("/api/programa", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(command) });
+      const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(command) });
       if (!res.ok) {
         const data = await res.json() as { error?: string };
         if (res.status === 401) setSync("login");
@@ -66,6 +68,7 @@ export function useBoard(initial?: Snapshot, joinTV?: (day: DayId) => Promise<vo
         throw new Error(data.error || "Pakeitimo išsaugoti nepavyko.");
       }
       const data = await res.json() as Snapshot;
+      if (command.type === "createPlan") return data;
       accept(data, order, sent);
       void refresh();
       return data;

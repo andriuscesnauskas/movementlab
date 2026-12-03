@@ -1,12 +1,13 @@
 <?php
 declare(strict_types=1);
 
-function cycleDate(mixed $value): string {
-    if (!is_string($value) || !preg_match('/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/D',$value,$p) || !checkdate((int)$p[2],(int)$p[3],(int)$p[1])) fail(400,'Netinkama ciklo pradžia.');
+function cycleDate(mixed $value,string $error='Netinkama ciklo pradžia.'): string {
+    if (!is_string($value) || !preg_match('/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/D',$value,$p) || !checkdate((int)$p[2],(int)$p[3],(int)$p[1])) fail(400,$error);
     return $value;
 }
 function makeCycle(PDO $db, string $start): void {
-    $source=getProgram($db)['programs'];
+    $plan=query($db,'SELECT id FROM workout_plans WHERE start_date=? ORDER BY active DESC,id DESC LIMIT 1',[$start])->fetchColumn();
+    $source=getProgram($db,$plan===false?null:(int)$plan)['programs'];
     $all=[];
     foreach ($source as $day=>$record) {
         $p=$record['value'];

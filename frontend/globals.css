@@ -89,6 +89,12 @@ button svg, .tool-link svg { width: 17px; height: 17px; stroke-width: 1.8; }
 .live-panel { background: #182b36; padding: 16px 21px; }
 .micro-label, .grid-labels { color: var(--muted); font-size: 14px; }
 .live-panel strong { display: block; margin-top: 5px; font-size: 18px; }
+.plan-library { margin-top: 16px; padding: 16px 21px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.plan-picker, .plan-form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.plan-picker label { flex: 1 1 240px; min-width: 0; }
+.plan-picker select { height: 39px; width: 100%; padding: 6px 10px; font: inherit; color: var(--text); background: #0f1d27; border: 1px solid #354c58; border-radius: 4px; }
+.plan-form { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.plan-form p { width: 100%; font-size: 14px; color: var(--muted); line-height: 1.5; }
 .admin-clock { font: 700 24px/1 Arial,sans-serif; font-variant-numeric: tabular-nums; margin-right: 9px; }
 .program-head { margin: 32px 0 14px; }
 .program-head h2 { font-size: 24px; letter-spacing: -.035em; }

@@ -8,7 +8,7 @@ import "./tracking.css";
 const root = document.getElementById("app")!;
 const initial = JSON.parse(document.getElementById("initial")!.textContent!);
 const pages = {
-  admin: <Admin/>,
+  admin: <Admin initial={initial}/>,
   results: <Tracker initial={initial}/>,
   tv: <Display initial={initial}/>,
   ownerTV: <OwnerDisplay initial={initial}/>,

@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { ChevronUp, ChevronDown, ClipboardList, Monitor, Play, Pause, RotateCcw, Plus, Trash2, Check } from "lucide-react";
-import { clockText, days, daySchema, exerciseSet, timeLeft, warmupSchema, type DayId, type DayProgram, type Version, type Warmup } from "../../lib/wod";
+import { clockText, days, daySchema, exerciseSet, timeLeft, warmupSchema, type DayId, type DayProgram, type Snapshot, type Version, type Warmup } from "../../lib/wod";
+import { dateSchema, period } from "../../lib/tracking";
 import { useBoard, useTime } from "./use-board";
 
 type Section = "warmup" | "W" | "M";
@@ -31,8 +32,8 @@ function RowEditor({ rows, coded, disabled, update }: { rows: Row[]; coded: bool
   </div>;
 }
 
-export default function Admin() {
-  const { snapshot, sync, busy, send, message, setMessage, offset } = useBoard();
+export default function Admin({ initial }: { initial: Snapshot }) {
+  const { snapshot, sync, busy, send, message, setMessage, offset } = useBoard(initial, undefined, initial?.planId);
   const screen = snapshot.screen.value;
   const now = useTime(offset, screen.endsAt !== null);
   const left = timeLeft(screen, now), running = screen.endsAt !== null && left > 0;
@@ -41,6 +42,10 @@ export default function Admin() {
   const [draft, setDraft] = useState<Version<DayProgram> | null>(null);
   const [warmDraft, setWarmDraft] = useState<Version<Warmup> | null>(null);
   const [notice, setNotice] = useState("");
+  const [planForm, setPlanForm] = useState<{mode:"new"|"date"; date:string; previous:string|null; key:string} | null>(null);
+  const selectedPlan = snapshot.plans.find(p => p.id === snapshot.planId);
+  const livePlan = snapshot.plans.find(p => p.id === snapshot.liveId);
+  const onTV = snapshot.planId === snapshot.liveId && day === screen.day;
   const dirty = useRef(false);
   dirty.current = !!(draft || warmDraft);
   const stored = snapshot.programs[day];
@@ -63,6 +68,29 @@ export default function Admin() {
     if (day === id) return;
     if (draft && !window.confirm("Pereiti prie kitos dienos ir atmesti neišsaugotus pakeitimus?")) return;
     selectDay(id); setDraft(null); setNotice(""); setMessage("");
+  }
+  function openPlanForm(mode: "new" | "date") {
+    const previous = selectedPlan?.date ?? null;
+    setPlanForm({mode, date:mode === "date" ? previous ?? "" : "", previous, key:crypto.randomUUID()});
+    setMessage(""); setNotice("");
+  }
+  async function savePlan() {
+    if (!planForm?.date) return;
+    if (planForm.mode === "date") {
+      if (await send({type:"datePlan", date:planForm.date, previous:planForm.previous})) {
+        setPlanForm(null); setNotice("Programos data išsaugota.");
+      }
+      return;
+    }
+    const dayEdit = draft ? daySchema.safeParse(draft.value) : null;
+    const warmupEdit = warmDraft ? warmupSchema.safeParse(warmDraft.value) : null;
+    if (dayEdit && !dayEdit.success || warmupEdit && !warmupEdit.success) {
+      setMessage("Prieš kurdamas kopiją užpildyk pradėtų pratimų pavadinimus ir kodus."); return;
+    }
+    const created = await send({type:"createPlan", date:planForm.date, key:planForm.key,
+      dayEdit: draft && dayEdit?.success ? {day, revision:draft.revision, value:dayEdit.data} : undefined,
+      warmupEdit: warmDraft && warmupEdit?.success ? {revision:warmDraft.revision, value:warmupEdit.data} : undefined});
+    if (created) { dirty.current = false; window.location.assign("/?plan=" + created.planId); }
   }
   async function save() {
     if (conflict) return;
@@ -92,18 +120,35 @@ export default function Admin() {
     <div className="admin-width editor-shell">
       <h1>Administravimas</h1>
       <section className="live-panel" aria-label="TV valdymas">
-        <div><div className="micro-label">Rodoma per TV</div><strong>{snapshot.programs[screen.day].value.title}</strong></div>
+        <div><div className="micro-label">Rodoma per TV</div><strong>{snapshot.liveTitle}{livePlan?.date && " · " + period(livePlan.date)}</strong></div>
         <div className="clock-controls"><span className="admin-clock">{clockText(left)}</span>
         <button type="button" className="icon-btn" aria-label={running ? "Pristabdyti laikmatį" : "Paleisti laikmatį"} title={running ? "Pristabdyti laikmatį" : "Paleisti laikmatį"} disabled={disabled} onClick={() => action(running ? "pause" : "start")}>{running ? <Pause/> : <Play/>}</button>
         <button type="button" className="icon-btn" aria-label="Atstatyti laikmatį" title="Atstatyti laikmatį" disabled={disabled} onClick={() => action("reset")}><RotateCcw/></button></div>
       </section>
+      <section className="plan-library" aria-label="Išsaugotos programos">
+        <div className="plan-picker">
+          <label>Redaguojama programa<select value={snapshot.planId} disabled={disabled} onChange={e => window.location.assign("/?plan=" + e.target.value)}>
+            {snapshot.plans.map(p => <option key={p.id} value={p.id}>{p.date ? period(p.date) : "Pradinė programa (be datos)"}{p.date && snapshot.plans.some(other => other.id !== p.id && other.date === p.date) ? " · Nr. " + p.id : ""}{p.id === snapshot.liveId ? " · Rodoma per TV" : ""}</option>)}
+          </select></label>
+          <button type="button" className="secondary" disabled={disabled} onClick={() => openPlanForm("date")}>{selectedPlan?.date ? "Keisti datą" : "Priskirti datą"}</button>
+          <button type="button" className="primary" disabled={disabled} onClick={() => openPlanForm("new")}><Plus/>Nauja programa</button>
+        </div>
+        {planForm && <form className="plan-form" onSubmit={e => { e.preventDefault(); void savePlan(); }}>
+          {planForm.mode === "new" && <p>Nukopijuosime pasirinktos programos A, B ir C dienas bei apšilimą. Pradėti pakeitimai bus išsaugoti naujoje kopijoje.</p>}
+          <label>Programos pradžios data<input type="date" autoFocus required value={planForm.date} disabled={busy} onChange={e => setPlanForm({...planForm,date:e.target.value})}/></label>
+          {dateSchema.safeParse(planForm.date).success && <p>Programos laikotarpis {period(planForm.date)}</p>}
+          <button className="primary" disabled={disabled || !planForm.date}><Check/>{planForm.mode === "new" ? "Išsaugoti kaip naują programą" : "Išsaugoti datą"}</button>
+          <button type="button" className="secondary" disabled={busy} onClick={() => {setPlanForm(null);setMessage("");}}>Atšaukti</button>
+          {message && <p role="status">{message}</p>}
+        </form>}
+      </section>
       <div className="program-head"><h2>Treniruočių programa</h2><div className="day-switch">{days.map(id => <button key={id} disabled={busy} className={id === day ? "selected" : ""} onClick={() => choose(id)} aria-pressed={id === day}>{snapshot.programs[id].value.title}</button>)}</div></div>
       <div className="editor-panel">
         <div className="program-settings">{editingWarmup ? <strong>{program.title}</strong> : <label>Dienos pavadinimas<input maxLength={32} value={program.title} required disabled={disabled} onChange={e => change({ title: e.target.value })}/></label>}
-          <button className="secondary" disabled={disabled || !!draft || day === screen.day} onClick={async () => {
+          <button className="secondary" disabled={disabled || !!draft || !!warmDraft || onTV} onClick={async () => {
             const result = await send({ type: "day", day, revision: snapshot.screen.revision });
             if (result) setNotice("TV ekrane rodoma " + result.programs[day].value.title + ".");
-          }}><Monitor/>{day === screen.day ? "Rodoma per TV" : "Rodyti per TV"}</button></div>
+          }}><Monitor/>{onTV ? "Rodoma per TV" : "Rodyti per TV"}</button></div>
         <nav className="edit-tabs" aria-label="Programos dalys">{(["warmup", "W", "M"] as const).map(s =>
           <button key={s} disabled={busy} className={(section === s ? "current " : "") + "tab-" + s} aria-pressed={s === section} onClick={() => { setSection(s); setNotice(""); setMessage(""); }}>{sectionTitle[s]}</button>)}</nav>
         <fieldset disabled={disabled} className="edit-fields" aria-label={sectionTitle[section]}>

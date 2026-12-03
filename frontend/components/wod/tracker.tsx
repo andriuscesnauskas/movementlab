@@ -2,10 +2,9 @@
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowLeft, CalendarDays, Check, ChevronDown, Plus, Search, Settings2, SlidersHorizontal, Tablet, Trash2, UserRoundPlus, Users, X } from "lucide-react";
 import { days, exerciseSet, type DayId } from "../../lib/wod";
-import { divisions, groupNames, resultKey, shiftDate, studioDate, weeks, type Client, type Division, type ResultEdit, type TrackingCommand, type TrackingView } from "../../lib/tracking";
+import { divisions, groupNames, period, resultKey, shiftDate, studioDate, weeks, type Client, type Division, type ResultEdit, type TrackingCommand, type TrackingView } from "../../lib/tracking";
 
 const normalize = (value: string) => value.toLocaleLowerCase("lt").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-function period(start: string) { return start + " – " + shiftDate(start, 27); }
 type ClientForm = { value: Client; previous: Client | null };
 const ipadPreference = "movement-lab.tracker.ipad";
 const clientFilterKey = "movement-lab.tracker.client-filter";
@@ -202,7 +201,7 @@ export default function Tracker({ initial }: { initial: TrackingView }) {
           <label>Pastabos ir tikslai<input maxLength={600} value={form.value.notes} onChange={e => setForm({...form,value:{...form.value,notes:e.target.value}})}/></label>
           <button className="primary" disabled={busy || !form.value.name.trim()}>{form.previous ? <Check/> : <Plus/>}{form.previous ? "Išsaugoti klientą" : "Įtraukti klientą"}</button>
           {form.previous && <button type="button" className="secondary track-delete" disabled={busy} onClick={() => void removeClient()}><Trash2/>Ištrinti klientą</button>}</form>}
-        {panel === "cycle" && <><p>Į naują ciklą bus įkeltos dabar administravime išsaugotos A, B ir C programos. Ankstesnius rezultatus galėsi peržiūrėti pasirinkęs jų ciklą.</p>
+        {panel === "cycle" && <><p>Į ciklą įkelsime A, B ir C dienų pratimus iš programos su ta pačia pradžios data. Jei tokios programos nėra, naudosime rodomą per TV.</p>
           <form className="track-form cycle-form" onSubmit={e => { e.preventDefault();void newCycle(); }}><label>Ciklo pradžia<input type="date" required value={start} onChange={e => setStart(e.target.value)}/></label>
           <button className="primary" disabled={busy || !!pending || !start}><Plus/>Sukurti ciklą</button></form></>}
       </section>}
