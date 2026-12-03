@@ -48,15 +48,15 @@ function Column({ label, group }: { label: "W" | "M"; group: Group }) {
     <div className="finisher"><Fit>{group.finisher}{group.note && <small>{group.note}</small>}</Fit></div>
   </section>;
 }
-export function Board({ program, remaining }: { program: Program; remaining: number }) {
-  const time = clockText(remaining);
+export function Board({ program, remaining }: { program: Program; remaining: number | null }) {
+  const time = remaining === null ? null : clockText(remaining);
   return <div className="frame"><div className="slide" lang="en" aria-label={program.title}>
     <section className="side">
       <h1 className="day-title"><Fit>{program.title}</Fit></h1>
       <h2 className="warm-title">WARM UP</h2>
       <div className="warm-list"><Fit><ol>{program.warmup.map((r, i) =>
         <li key={i}><span>{i + 1}</span><span>{r.name}{r.dose && " " + r.dose}</span></li>)}</ol></Fit></div>
-      <div className="clock" role="timer" aria-label={time}><span>{time}</span></div>
+      {time === null ? <div className="clock" aria-label="Programos peržiūra"><span>–:––:––</span></div> : <div className="clock" role="timer" aria-label={time}><span>{time}</span></div>}
     </section>
     <Column label="W" group={program.W} /><Column label="M" group={program.M} />
   </div></div>;

@@ -19,11 +19,7 @@ export function useTVOpening() {
 export function useTV(initial: TVSnapshot) {
   const [snapshot, setSnapshot] = useState(initial);
   const [offline, setOffline] = useState(false);
-  const [message, setMessage] = useState("");
-  const changing = useRef(false);
   const offset = useRef(initial.now - Date.now());
-  const join = useTVOpening();
-  const day = snapshot.screen.day;
   const accept = useCallback((data: TVSnapshot, sent: number) => {
     offset.current = data.now - (sent + Date.now()) / 2;
     setSnapshot(old => data.screenRevision < old.screenRevision ||
@@ -31,29 +27,6 @@ export function useTV(initial: TVSnapshot) {
     setOffline(false);
   }, []);
 
-  async function selectDay(next: DayId) {
-    if (changing.current) return false;
-    if (next === day) return true;
-    changing.current = true;
-    setMessage("");
-    const sent = Date.now();
-    try {
-      const res = await fetch("/api/tv", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ day: next, revision: snapshot.screenRevision }),
-      });
-      if (res.status === 409) {
-        setMessage("Ekranas ką tik atsinaujino. Pasirink dieną dar kartą.");
-        return false;
-      }
-      if (!res.ok) throw new Error();
-      accept(await res.json(), sent);
-      return true;
-    } catch {
-      setMessage("Dienos pakeisti nepavyko. Patikrink ryšį ir bandyk dar kartą.");
-      return false;
-    } finally { changing.current = false; }
-  }
   useEffect(() => {
     const controller = new AbortController();
     let pending = false;
@@ -61,7 +34,6 @@ export function useTV(initial: TVSnapshot) {
       if (pending || document.hidden) return;
       pending = true;
       try {
-        await join(day, controller.signal);
         const sent = Date.now();
         const res = await fetch("/api/tv", { cache: "no-store", signal: controller.signal });
         if (!res.ok) throw new Error();
@@ -81,6 +53,6 @@ export function useTV(initial: TVSnapshot) {
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("online", refresh);
     };
-  }, [accept, day, join]);
-  return { snapshot, offline, offset, message, selectDay };
+  }, [accept]);
+  return { snapshot, offline, offset };
 }

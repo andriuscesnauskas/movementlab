@@ -20,9 +20,14 @@ function DaySwitch({ current, title, onChoose, disabled }: {
 }
 
 export default function Display({ initial }: { initial: TVSnapshot }) {
-  const { snapshot, offline, offset, message, selectDay } = useTV(initial);
-  return <DisplayView program={snapshot.program} screen={snapshot.screen} offset={offset} initialNow={initial.now}
-    offline={offline} message={message} dayTitle={id => snapshot.dayTitles[id]} selectDay={selectDay}/>;
+  const { snapshot, offline, offset } = useTV(initial);
+  const [previewDay, setPreviewDay] = useState<DayId | null>(null);
+  const day = previewDay ?? snapshot.screen.day;
+  return <DisplayView program={snapshot.programs[day]} screen={snapshot.screen} offset={offset} initialNow={initial.now}
+    offline={offline} dayTitle={id => snapshot.programs[id].title} currentDay={day}
+    preview={previewDay !== null && day !== snapshot.screen.day}
+    selectDay={async id => { setPreviewDay(id === snapshot.screen.day ? null : id); return true; }}
+    controls={previewDay !== null && <button className="tool-link" onClick={() => setPreviewDay(null)}>Rodyti salės dieną</button>}/>;
 }
 
 export function OwnerDisplay({ initial }: { initial: Snapshot }) {
@@ -42,10 +47,10 @@ export function OwnerDisplay({ initial }: { initial: Snapshot }) {
     controls={controls} offline={sync === "offline"} message={message}/>;
 }
 
-function DisplayView({ program, screen, offset, initialNow, offline, dayTitle, selectDay, daysDisabled, controls, message }: {
+function DisplayView({ program, screen, offset, initialNow, offline, dayTitle, selectDay, daysDisabled, controls, message, currentDay = screen.day, preview = false }: {
   program: Program; screen: Screen; offset: { current: number }; initialNow: number; offline: boolean;
   dayTitle: (day: DayId) => string; selectDay: (day: DayId) => Promise<boolean>; daysDisabled?: boolean;
-  controls?: ReactNode; message?: string;
+  controls?: ReactNode; message?: string; currentDay?: DayId; preview?: boolean;
 }) {
   const now = useTime(offset, screen.endsAt !== null, initialNow);
   const left = timeLeft(screen, now);
@@ -103,9 +108,9 @@ function DisplayView({ program, screen, offset, initialNow, offline, dayTitle, s
   }, [enter, leave, presenting, requestTVFullscreen]);
   useEffect(() => () => { if (timeout.current) clearTimeout(timeout.current); }, []);
   return <main className={"display" + (presenting ? " presenting" : "")} ref={root} onPointerMove={showExit} onPointerDown={showExit}>
-    <div className="stage" onClick={presenting ? requestTVFullscreen : undefined}><Board program={program} remaining={left}/></div>
+    <div className="stage" onClick={presenting ? requestTVFullscreen : undefined}><Board program={program} remaining={preview ? null : left}/></div>
     {!presenting && <nav className="rail" aria-label="TV ekrano valdymas">
-      <DaySwitch current={screen.day} title={dayTitle} onChoose={chooseDay} disabled={daysDisabled}/>
+      <DaySwitch current={currentDay} title={dayTitle} onChoose={chooseDay} disabled={daysDisabled}/>
       <div className="rail-actions">
         {controls}
         <button className="primary" onClick={enter}><Maximize/>Visas ekranas</button>
