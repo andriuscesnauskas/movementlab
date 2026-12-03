@@ -84,6 +84,11 @@ try {
     }
     if ($writing && $path==='/api/tv') fail(405,'Viešas ekranas skirtas tik peržiūrai.');
     $db=database();
+    $planId=null;
+    if (($path==='/' || $path==='/api/programa') && isset($_GET['plan'])) {
+        $planId=filter_var($_GET['plan'],FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+        if ($planId===false) fail(400,'Netinkama treniruočių programa.');
+    }
     if ($writing && $isApi) {
         if (!str_starts_with(strtolower($_SERVER['CONTENT_TYPE']??''),'application/json')) fail(415,'Reikalinga JSON užklausa.');
         $body=file_get_contents('php://input',false,null,0,3500001);
@@ -101,7 +106,10 @@ try {
         });
         http_response_code(204); exit;
     }
-    if ($path==='/api/programa') jsonReply($writing?transact($db,fn()=>workoutCommand($db,$cmd)):getProgram($db));
+    if ($path==='/api/programa') {
+        $state=$writing?transact($db,fn()=>workoutCommand($db,$cmd,$planId)):getProgram($db,$planId);
+        jsonReply(withPlanList($db,$state));
+    }
     if ($path==='/api/rezultatai' || $path==='/rezultatai') {
         if (!$isApi && $writing) fail(405,'Netinkamas veiksmas.');
         $day=checkedDay($_GET['day']??'a'); $cycle=isset($_GET['cycle'])?cycleDate($_GET['cycle']):null;
@@ -111,10 +119,10 @@ try {
         mountPage('results','Klientų rezultatai',$v);
     }
     if ($writing || $path==='/api/tv/session') fail(405,'Netinkamas veiksmas.');
-    if ($path==='/') mountPage('admin','Administravimas',null);
+    if ($path==='/') mountPage('admin','Administravimas',withPlanList($db,getProgram($db,$planId)));
     $state=getProgram($db);
     if ($path==='/api/tv') jsonReply(tvSnapshot($state));
-    mountPage($owner?'ownerTV':'tv','TV ekranas',$owner?$state:tvSnapshot($state));
+    mountPage($owner?'ownerTV':'tv','TV ekranas',$owner?withPlanList($db,$state):tvSnapshot($state));
 } catch (Throwable $e) {
     $known=$e instanceof DomainException;
     $status=$known?$e->getCode():500;
