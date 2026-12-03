@@ -19,7 +19,7 @@ export type Screen = { day: DayId; remaining: number; endsAt: number | null; pau
 export type Version<T> = { revision: number; value: T };
 export type Plan = { id: number; date: string | null };
 export type Snapshot = { programs: Record<DayId, Version<Program>>; warmup: Version<Warmup>; screen: Version<Screen>; now: number;
-  plans: Plan[]; planId: number; liveId: number; liveTitle: string };
+  plans: Plan[]; planId: number; liveId: number; liveTitle: string; scheduledTV: {planId: number; date: string} | null };
 export type TVSnapshot = { programs: Record<DayId, Program>; screen: Screen; screenRevision: number; now: number };
 export const hour = 3600_000;
 export function initialState(): Snapshot {
@@ -30,7 +30,7 @@ export function initialState(): Snapshot {
     programs: {a: emptyDay("a"), b: emptyDay("b"), c: emptyDay("c")},
     warmup: { revision: 0, value: [] },
     screen: { revision: 0, value: { day: "a", remaining: hour, endsAt: null } }, now: 0,
-    plans: [], planId: 1, liveId: 1, liveTitle: "",
+    plans: [], planId: 1, liveId: 1, liveTitle: "", scheduledTV: null,
   };
 }
 export function exerciseSet(code: string) {
@@ -53,6 +53,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     dayEdit: z.object({day:z.enum(days), revision, value:daySchema}).optional(),
     warmupEdit: z.object({revision, value:warmupSchema}).optional() }),
   z.object({ type: z.literal("datePlan"), date: z.string(), previous: z.string().nullable() }),
+  z.object({ type: z.literal("schedulePlan"), date: z.string() }),
   z.object({ type: z.literal("save"), day: z.enum(days), revision, value: daySchema.extend({ warmup: warmupSchema.optional() }) }),
   z.object({ type: z.literal("warmup"), revision, value: warmupSchema }),
   z.object({ type: z.literal("day"), day: z.enum(days), revision }),

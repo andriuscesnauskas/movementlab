@@ -23,6 +23,7 @@ function database(): PDO {
     $db->exec('PRAGMA foreign_keys=ON');
     $db->exec('PRAGMA busy_timeout=5000');
     ensureWorkoutPlans($db);
+    applyScheduledTVPlan($db);
     return $db;
 }
 
@@ -51,6 +52,33 @@ function transact(PDO $db, callable $action): mixed {
 function nowMs(): int { return (int)floor(microtime(true) * 1000); }
 const HOUR_MS = 3600000;
 const DAYS = ['a', 'b', 'c'];
+
+function studioToday(): string {
+    return (new DateTimeImmutable('now',new DateTimeZone('Europe/Vilnius')))->format('Y-m-d');
+}
+
+function scheduledTVPlan(PDO $db): ?array {
+    $value=query($db,"SELECT value FROM studio_config WHERE name='scheduled_tv_plan'")->fetchColumn();
+    return $value===false ? null : json_decode($value,true,512,JSON_THROW_ON_ERROR);
+}
+
+function activateTVPlan(PDO $db,int $id): void {
+    query($db,'UPDATE workout_plans SET active=0 WHERE active=1');
+    if (!query($db,'UPDATE workout_plans SET active=1 WHERE id=?',[$id])->rowCount()) fail(404,'Treniruočių programa nerasta.');
+}
+
+function applyScheduledTVPlan(PDO $db): void {
+    $next=scheduledTVPlan($db);
+    if ($next===null || $next['date']>studioToday()) return;
+
+    // Both TVs can arrive at midnight together. Claim and apply the switch in one transaction.
+    transact($db,function() use ($db,$next) {
+        $claimed=query($db,"DELETE FROM studio_config WHERE name='scheduled_tv_plan' AND value=?",[packed($next)]);
+        if (!$claimed->rowCount()) return;
+        activateTVPlan($db,$next['planId']);
+        query($db,'UPDATE studio_screen SET revision=revision+1 WHERE id=1');
+    });
+}
 
 function legacyProgram(PDO $db): array {
     $seed = json_decode(query($db, "SELECT value FROM studio_config WHERE name='seed'")->fetchColumn(), true, 512, JSON_THROW_ON_ERROR);
@@ -113,6 +141,7 @@ function getProgram(PDO $db,?int $planId=null): array {
 
 function withPlanList(PDO $db,array $state): array {
     $state['plans']=query($db,'SELECT id,start_date AS date FROM workout_plans ORDER BY start_date DESC,id DESC')->fetchAll();
+    $state['scheduledTV']=scheduledTVPlan($db);
     return $state;
 }
 
@@ -186,6 +215,15 @@ function workoutCommand(PDO $db,array $cmd,?int $planId=null): array {
                 [$date,$id,$cmd['previous']??null,$date]);
             if (!$updated->rowCount()) fail(409,'Programos data pakeista kitame įrenginyje.');
         }
+    } elseif ($op==='schedulePlan') {
+        $date=cycleDate($cmd['date']??null,'Įvesk tinkamą TV rodymo datą.');
+        if ($date<=studioToday()) fail(400,'Pasirink būsimą TV rodymo datą.');
+        $start=query($db,'SELECT start_date FROM workout_plans WHERE id=?',[$id])->fetchColumn();
+        if ($planId===null || $start!==$date || $id===$state['liveId']) fail(409,'Patikrink pasirinktą programą ir jos pradžios datą.');
+        $next=['planId'=>$id,'date'=>$date];
+        $scheduled=scheduledTVPlan($db);
+        if ($scheduled!==null && $scheduled!==$next) fail(409,'TV jau suplanuotas kitas perjungimas.');
+        query($db,"INSERT INTO studio_config(name,value) VALUES('scheduled_tv_plan',?) ON CONFLICT(name) DO NOTHING",[packed($next)]);
     } elseif ($op==='save' || $op==='warmup') {
         editWorkout($state,$cmd);
         query($db,'UPDATE workout_plans SET content=? WHERE id=?',[planContent($state),$id]);
@@ -199,10 +237,7 @@ function workoutCommand(PDO $db,array $cmd,?int $planId=null): array {
             $day=checkedDay($cmd['day']??null);
             $switchPlan=$id!==$state['liveId'];
             if (!$switchPlan && $s['day']===$day) return $state;
-            if ($switchPlan) {
-                query($db,'UPDATE workout_plans SET active=0 WHERE active=1');
-                query($db,'UPDATE workout_plans SET active=1 WHERE id=?',[$id]);
-            }
+            if ($switchPlan) activateTVPlan($db,$id);
             $s=['day'=>$day,'remaining'=>HOUR_MS,'endsAt'=>$switchPlan?$now+HOUR_MS:null,'paused'=>false];
         }
         if ($op==='reset') $s=array_merge($s,['remaining'=>HOUR_MS,'endsAt'=>null,'paused'=>false]);

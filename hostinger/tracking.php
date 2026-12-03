@@ -62,7 +62,7 @@ function sheet(PDO $db,string $cycle,string $day): array {
     return [(int)($row['revision']??0),$s];
 }
 function trackingView(PDO $db,?string $cycle,string $day): array {
-    $today=(new DateTimeImmutable('now',new DateTimeZone('Europe/Vilnius')))->format('Y-m-d');
+    $today=studioToday();
     $cycles=query($db,'SELECT start FROM tracking_cycles ORDER BY start DESC')->fetchAll(PDO::FETCH_COLUMN);
     if (!$cycles) {
         makeCycle($db,$today);

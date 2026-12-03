@@ -120,7 +120,9 @@ export default function Admin({ initial }: { initial: Snapshot }) {
     <div className="admin-width editor-shell">
       <h1>Administravimas</h1>
       <section className="live-panel" aria-label="TV valdymas">
-        <div><div className="micro-label">Rodoma per TV</div><strong>{snapshot.liveTitle}{livePlan?.date && " · " + period(livePlan.date)}</strong></div>
+        <div><div className="micro-label">Rodoma per TV</div><strong>{snapshot.liveTitle}{livePlan?.date && " · " + period(livePlan.date)}</strong>
+          {snapshot.scheduledTV && <small>Nuo {snapshot.scheduledTV.date} 00:00 Lietuvos laiku per TV bus rodoma <a href={"/?plan=" + snapshot.scheduledTV.planId}>kita programa</a>.</small>}
+        </div>
         <div className="clock-controls"><span className="admin-clock">{clockText(left)}</span>
         <button type="button" className="icon-btn" aria-label={running ? "Pristabdyti laikmatį" : "Paleisti laikmatį"} title={running ? "Pristabdyti laikmatį" : "Paleisti laikmatį"} disabled={disabled} onClick={() => action(running ? "pause" : "start")}>{running ? <Pause/> : <Play/>}</button>
         <button type="button" className="icon-btn" aria-label="Atstatyti laikmatį" title="Atstatyti laikmatį" disabled={disabled} onClick={() => action("reset")}><RotateCcw/></button></div>
