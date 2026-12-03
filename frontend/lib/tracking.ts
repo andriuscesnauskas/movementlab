@@ -30,8 +30,8 @@ export function shiftDate(date: string, daysToAdd: number) {
   return utc.toISOString().slice(0, 10);
 }
 export function period(start: string) { return start + " – " + shiftDate(start, 27); }
-export function studioDate() {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vilnius", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+export function studioDate(at = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vilnius", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(at);
   return ["year", "month", "day"].map(type => parts.find(part => part.type === type)?.value).join("-");
 }
 export const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(date => {

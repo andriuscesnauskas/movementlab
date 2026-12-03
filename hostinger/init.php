@@ -23,6 +23,7 @@ function database(): PDO {
     $db->exec('PRAGMA foreign_keys=ON');
     $db->exec('PRAGMA busy_timeout=5000');
     ensureWorkoutPlans($db);
+    ensureTVSchedule($db);
     applyScheduledTVPlan($db);
     return $db;
 }
@@ -57,9 +58,17 @@ function studioToday(): string {
     return (new DateTimeImmutable('now',new DateTimeZone('Europe/Vilnius')))->format('Y-m-d');
 }
 
-function scheduledTVPlan(PDO $db): ?array {
-    $value=query($db,"SELECT value FROM studio_config WHERE name='scheduled_tv_plan'")->fetchColumn();
-    return $value===false ? null : json_decode($value,true,512,JSON_THROW_ON_ERROR);
+function ensureTVSchedule(PDO $db): void {
+    if (query($db,"SELECT 1 FROM sqlite_master WHERE type='table' AND name='tv_plan_schedule'
+        AND NOT EXISTS (SELECT 1 FROM studio_config WHERE name='scheduled_tv_plan')")->fetchColumn()) return;
+    transact($db,function() use ($db) {
+        $db->exec('CREATE TABLE IF NOT EXISTS tv_plan_schedule (plan_id INTEGER PRIMARY KEY REFERENCES workout_plans(id), start_date TEXT NOT NULL UNIQUE)');
+        $legacy=query($db,"SELECT value FROM studio_config WHERE name='scheduled_tv_plan'")->fetchColumn();
+        if ($legacy===false) return;
+        $next=json_decode($legacy,true,512,JSON_THROW_ON_ERROR);
+        query($db,'INSERT INTO tv_plan_schedule(plan_id,start_date) VALUES(?,?) ON CONFLICT DO NOTHING',[$next['planId'],$next['date']]);
+        query($db,"DELETE FROM studio_config WHERE name='scheduled_tv_plan'");
+    });
 }
 
 function activateTVPlan(PDO $db,int $id): void {
@@ -68,16 +77,29 @@ function activateTVPlan(PDO $db,int $id): void {
 }
 
 function applyScheduledTVPlan(PDO $db): void {
-    $next=scheduledTVPlan($db);
-    if ($next===null || $next['date']>studioToday()) return;
+    $today=studioToday();
+    if (query($db,'SELECT 1 FROM tv_plan_schedule WHERE start_date<=? LIMIT 1',[$today])->fetchColumn()) {
+        transact($db,fn()=>activateDueTVPlan($db,$today));
+    }
+}
 
-    // Both TVs can arrive at midnight together. Claim and apply the switch in one transaction.
-    transact($db,function() use ($db,$next) {
-        $claimed=query($db,"DELETE FROM studio_config WHERE name='scheduled_tv_plan' AND value=?",[packed($next)]);
-        if (!$claimed->rowCount()) return;
-        activateTVPlan($db,$next['planId']);
-        query($db,'UPDATE studio_screen SET revision=revision+1 WHERE id=1');
-    });
+// Called inside the write transaction, so two TVs polling together see the same program.
+function activateDueTVPlan(PDO $db,string $today): void {
+    $id=query($db,'SELECT plan_id FROM tv_plan_schedule WHERE start_date<=? ORDER BY start_date DESC LIMIT 1',[$today])->fetchColumn();
+    if ($id===false) return;
+    activateTVPlan($db,(int)$id);
+    query($db,'UPDATE studio_screen SET revision=revision+1 WHERE id=1');
+    query($db,'DELETE FROM tv_plan_schedule WHERE start_date<=?',[$today]);
+}
+
+function scheduleTVPlan(PDO $db,int $id,string $date): void {
+    $today=studioToday();
+    if ($date<$today) fail(400,'Automatiniam rodymui pasirink šiandienos arba būsimą datą.');
+    if (query($db,'SELECT 1 FROM tv_plan_schedule WHERE start_date=? AND plan_id<>?',[$date,$id])->fetchColumn()) {
+        fail(409,'Šiai datai jau suplanuota kita TV programa. Automatiniam rodymui pasirink kitą datą.');
+    }
+    query($db,'INSERT INTO tv_plan_schedule(plan_id,start_date) VALUES(?,?) ON CONFLICT(plan_id) DO UPDATE SET start_date=excluded.start_date',[$id,$date]);
+    if ($date===$today) activateDueTVPlan($db,$today);
 }
 
 function legacyProgram(PDO $db): array {
@@ -141,7 +163,8 @@ function getProgram(PDO $db,?int $planId=null): array {
 
 function withPlanList(PDO $db,array $state): array {
     $state['plans']=query($db,'SELECT id,start_date AS date FROM workout_plans ORDER BY start_date DESC,id DESC')->fetchAll();
-    $state['scheduledTV']=scheduledTVPlan($db);
+    $state['tvSchedule']=query($db,'SELECT plan_id AS planId,start_date AS date FROM tv_plan_schedule ORDER BY start_date')->fetchAll();
+    $state['scheduledTV']=$state['tvSchedule'][0]??null;
     return $state;
 }
 
@@ -203,6 +226,8 @@ function workoutCommand(PDO $db,array $cmd,?int $planId=null): array {
             if (!is_string($key) || !preg_match('/^[a-f0-9-]{36}$/D',$key)) fail(400,'Netinkamas programos identifikatorius.');
             $existing=query($db,'SELECT id FROM workout_plans WHERE creation_key=?',[$key])->fetchColumn();
             if ($existing!==false) return getProgram($db,(int)$existing);
+            $autoTV=$cmd['autoTV']??false;
+            if (!is_bool($autoTV)) fail(400,'Patikrink automatinio TV rodymo pasirinkimą.');
             foreach (['dayEdit'=>'save','warmupEdit'=>'warmup'] as $field=>$type) {
                 if (!isset($cmd[$field])) continue;
                 if (!is_array($cmd[$field])) fail(400,'Netinkami programos pakeitimai.');
@@ -210,20 +235,19 @@ function workoutCommand(PDO $db,array $cmd,?int $planId=null): array {
             }
             query($db,'INSERT INTO workout_plans(start_date,creation_key,content) VALUES(?,?,?)',[$date,$key,planContent($state)]);
             $id=(int)$db->lastInsertId();
+            if ($autoTV) scheduleTVPlan($db,$id,$date);
         } else {
             $updated=query($db,'UPDATE workout_plans SET start_date=? WHERE id=? AND (start_date IS ? OR start_date=?)',
                 [$date,$id,$cmd['previous']??null,$date]);
             if (!$updated->rowCount()) fail(409,'Programos data pakeista kitame įrenginyje.');
+            if (query($db,'SELECT 1 FROM tv_plan_schedule WHERE plan_id=?',[$id])->fetchColumn()) scheduleTVPlan($db,$id,$date);
         }
     } elseif ($op==='schedulePlan') {
         $date=cycleDate($cmd['date']??null,'Įvesk tinkamą TV rodymo datą.');
         if ($date<=studioToday()) fail(400,'Pasirink būsimą TV rodymo datą.');
         $start=query($db,'SELECT start_date FROM workout_plans WHERE id=?',[$id])->fetchColumn();
         if ($planId===null || $start!==$date || $id===$state['liveId']) fail(409,'Patikrink pasirinktą programą ir jos pradžios datą.');
-        $next=['planId'=>$id,'date'=>$date];
-        $scheduled=scheduledTVPlan($db);
-        if ($scheduled!==null && $scheduled!==$next) fail(409,'TV jau suplanuotas kitas perjungimas.');
-        query($db,"INSERT INTO studio_config(name,value) VALUES('scheduled_tv_plan',?) ON CONFLICT(name) DO NOTHING",[packed($next)]);
+        scheduleTVPlan($db,$id,$date);
     } elseif ($op==='save' || $op==='warmup') {
         editWorkout($state,$cmd);
         query($db,'UPDATE workout_plans SET content=? WHERE id=?',[planContent($state),$id]);

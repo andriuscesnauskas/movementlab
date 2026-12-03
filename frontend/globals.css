@@ -104,6 +104,8 @@ button svg, .tool-link svg { width: 17px; height: 17px; stroke-width: 1.8; }
 .admin label { display: grid; gap: 7px; color: #cad7db; font-size: 14px; font-weight: 600; }
 .admin input, .admin textarea { display: block; width: 100%; min-width: 0; padding: 9px 10px; height: 39px; color: #f8fbfb; background: #0f1d27; border: 1px solid #354c58; border-radius: 4px; font-size: 16px; font-weight: 500; }
 .admin input:focus, .admin textarea:focus { border-color: var(--mint); }
+.admin .plan-tv-choice { display: flex; flex-basis: 100%; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.plan-tv-choice input[type=checkbox] { width: 20px; height: 20px; flex: none; margin: 0; padding: 0; accent-color: var(--mint); }
 .admin textarea { height: auto; resize: vertical; }
 .secondary, .add-btn { border: 1px solid #435963; color: var(--text); }
 .edit-tabs { display: flex; border-bottom: 1px solid var(--line); padding: 0 20px; gap: 22px; }

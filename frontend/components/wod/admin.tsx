@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronUp, ChevronDown, ClipboardList, Monitor, Play, Pause, RotateCcw, Plus, Trash2, Check } from "lucide-react";
 import { clockText, days, daySchema, exerciseSet, timeLeft, warmupSchema, type DayId, type DayProgram, type Snapshot, type Version, type Warmup } from "../../lib/wod";
-import { dateSchema, period } from "../../lib/tracking";
+import { dateSchema, period, studioDate } from "../../lib/tracking";
 import { useBoard, useTime } from "./use-board";
 
 type Section = "warmup" | "W" | "M";
@@ -42,7 +42,8 @@ export default function Admin({ initial }: { initial: Snapshot }) {
   const [draft, setDraft] = useState<Version<DayProgram> | null>(null);
   const [warmDraft, setWarmDraft] = useState<Version<Warmup> | null>(null);
   const [notice, setNotice] = useState("");
-  const [planForm, setPlanForm] = useState<{mode:"new"|"date"; date:string; previous:string|null; key:string} | null>(null);
+  const [planForm, setPlanForm] = useState<{mode:"new"|"date"; date:string; previous:string|null; key:string; autoTV:boolean} | null>(null);
+  const tvStartMin = planForm?.autoTV ? studioDate(new Date(snapshot.now)) : undefined;
   const selectedPlan = snapshot.plans.find(p => p.id === snapshot.planId);
   const livePlan = snapshot.plans.find(p => p.id === snapshot.liveId);
   const onTV = snapshot.planId === snapshot.liveId && day === screen.day;
@@ -71,7 +72,8 @@ export default function Admin({ initial }: { initial: Snapshot }) {
   }
   function openPlanForm(mode: "new" | "date") {
     const previous = selectedPlan?.date ?? null;
-    setPlanForm({mode, date:mode === "date" ? previous ?? "" : "", previous, key:crypto.randomUUID()});
+    const autoTV = mode === "date" && snapshot.tvSchedule.some(p => p.planId === snapshot.planId);
+    setPlanForm({mode, date:mode === "date" ? previous ?? "" : "", previous, key:crypto.randomUUID(), autoTV});
     setMessage(""); setNotice("");
   }
   async function savePlan() {
@@ -87,7 +89,7 @@ export default function Admin({ initial }: { initial: Snapshot }) {
     if (dayEdit && !dayEdit.success || warmupEdit && !warmupEdit.success) {
       setMessage("Prieš kurdamas kopiją užpildyk pradėtų pratimų pavadinimus ir kodus."); return;
     }
-    const created = await send({type:"createPlan", date:planForm.date, key:planForm.key,
+    const created = await send({type:"createPlan", date:planForm.date, key:planForm.key, autoTV:planForm.autoTV,
       dayEdit: draft && dayEdit?.success ? {day, revision:draft.revision, value:dayEdit.data} : undefined,
       warmupEdit: warmDraft && warmupEdit?.success ? {revision:warmDraft.revision, value:warmupEdit.data} : undefined});
     if (created) { dirty.current = false; window.location.assign("/?plan=" + created.planId); }
@@ -130,15 +132,17 @@ export default function Admin({ initial }: { initial: Snapshot }) {
       <section className="plan-library" aria-label="Išsaugotos programos">
         <div className="plan-picker">
           <label>Redaguojama programa<select value={snapshot.planId} disabled={disabled} onChange={e => window.location.assign("/?plan=" + e.target.value)}>
-            {snapshot.plans.map(p => <option key={p.id} value={p.id}>{p.date ? period(p.date) : "Pradinė programa (be datos)"}{p.date && snapshot.plans.some(other => other.id !== p.id && other.date === p.date) ? " · Nr. " + p.id : ""}{p.id === snapshot.liveId ? " · Rodoma per TV" : ""}</option>)}
+            {snapshot.plans.map(p => <option key={p.id} value={p.id}>{p.date ? period(p.date) : "Pradinė programa (be datos)"}{p.date && snapshot.plans.some(other => other.id !== p.id && other.date === p.date) ? " · Nr. " + p.id : ""}{p.id === snapshot.liveId ? " · Rodoma per TV" : snapshot.tvSchedule.some(item => item.planId === p.id) ? " · Suplanuota per TV" : ""}</option>)}
           </select></label>
           <button type="button" className="secondary" disabled={disabled} onClick={() => openPlanForm("date")}>{selectedPlan?.date ? "Keisti datą" : "Priskirti datą"}</button>
           <button type="button" className="primary" disabled={disabled} onClick={() => openPlanForm("new")}><Plus/>Nauja programa</button>
         </div>
         {planForm && <form className="plan-form" onSubmit={e => { e.preventDefault(); void savePlan(); }}>
           {planForm.mode === "new" && <p>Nukopijuosime pasirinktos programos A, B ir C dienas bei apšilimą. Pradėti pakeitimai bus išsaugoti naujoje kopijoje.</p>}
-          <label>Programos pradžios data<input type="date" autoFocus required value={planForm.date} disabled={busy} onChange={e => setPlanForm({...planForm,date:e.target.value})}/></label>
+          <label>Programos pradžios data<input type="date" autoFocus required min={tvStartMin} value={planForm.date} disabled={busy} onChange={e => setPlanForm({...planForm,date:e.target.value})}/></label>
           {dateSchema.safeParse(planForm.date).success && <p>Programos laikotarpis {period(planForm.date)}</p>}
+          {planForm.mode === "new" && <label className="plan-tv-choice"><input type="checkbox" checked={planForm.autoTV} disabled={busy} onChange={e => setPlanForm({...planForm,autoTV:e.target.checked})}/>Nuo pradžios datos rodyti per abu TV</label>}
+          {planForm.autoTV && <p>{planForm.date === tvStartMin ? "Išsaugojus programą abu TV ją rodys iškart." : "Abu TV persijungs pradžios dieną 00:00 Lietuvos laiku."}</p>}
           <button className="primary" disabled={disabled || !planForm.date}><Check/>{planForm.mode === "new" ? "Išsaugoti kaip naują programą" : "Išsaugoti datą"}</button>
           <button type="button" className="secondary" disabled={busy} onClick={() => {setPlanForm(null);setMessage("");}}>Atšaukti</button>
           {message && <p role="status">{message}</p>}
