@@ -48,8 +48,9 @@ try {
     if ($writing && isset($_SERVER['HTTP_ORIGIN']) && $_SERVER['HTTP_ORIGIN']!=='https://'.($_SERVER['HTTP_HOST']??'')) fail(403,'Netinkama užklausos kilmė.');
     $tvApi=$path==='/api/tv' || $path==='/api/tv/session';
     $private=!$tvApi && $path!=='/wod';
+    $protectedTimerWrite=$writing && $path==='/api/tv/session';
     $owner=false;
-    if ($private || ($path==='/wod' && isset($_COOKIE['__Host-mlab']))) {
+    if ($private || $protectedTimerWrite || ($path==='/wod' && isset($_COOKIE['__Host-mlab']))) {
         sessionOpen();
         $owner=($_SESSION['owner_until']??0)>time();
         if ($path==='/atsijungti') {
@@ -58,7 +59,7 @@ try {
             setcookie('__Host-mlab','',['expires'=>1,'path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Strict']);
             header('Location: /',true,303); exit;
         }
-        if ($private && !$owner && $isApi) jsonReply(['error'=>'Prisijunk prie administravimo.'],401);
+        if (($private || $protectedTimerWrite) && !$owner && $isApi) jsonReply(['error'=>'Prisijunk prie administravimo.'],401);
         if ($private && !$owner && !$writing) loginForm($path);
         if ($private && !$owner) {
             $db=database();
@@ -81,6 +82,7 @@ try {
         }
         session_write_close();
     }
+    if ($writing && $path==='/api/tv') fail(405,'Viešas ekranas skirtas tik peržiūrai.');
     $db=database();
     if ($writing && $isApi) {
         if (!str_starts_with(strtolower($_SERVER['CONTENT_TYPE']??''),'application/json')) fail(415,'Reikalinga JSON užklausa.');
@@ -98,12 +100,6 @@ try {
             saveScreen($db,['day'=>$day,'remaining'=>HOUR_MS,'endsAt'=>$state['now']+HOUR_MS],$r['revision']);
         });
         http_response_code(204); exit;
-    }
-    if ($path==='/api/tv' && $writing) {
-        if (count($cmd)!==2 || !is_int($cmd['revision']??null)) fail(400,'Netinkamas dienos pasirinkimas.');
-        $day=checkedDay($cmd['day']??null);
-        $state=transact($db,fn()=>workoutCommand($db,['type'=>'day','day'=>$day,'revision'=>$cmd['revision']]));
-        jsonReply(tvSnapshot($state));
     }
     if ($path==='/api/programa') jsonReply($writing?transact($db,fn()=>workoutCommand($db,$cmd)):getProgram($db));
     if ($path==='/api/rezultatai' || $path==='/rezultatai') {

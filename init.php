@@ -77,8 +77,8 @@ function getProgram(PDO $db): array {
 
 function tvSnapshot(array $state): array {
     $screen = $state['screen']['value'];
-    $titles = array_map(fn($record) => $record['value']['title'], $state['programs']);
-    return ['program'=>$state['programs'][$screen['day']]['value'], 'dayTitles'=>$titles,
+    $programs = array_map(fn($record) => $record['value'], $state['programs']);
+    return ['programs'=>$programs,
         'screen'=>$screen, 'screenRevision'=>$state['screen']['revision'], 'now'=>$state['now']];
 }
 
