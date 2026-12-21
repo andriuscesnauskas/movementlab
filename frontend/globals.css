@@ -179,5 +179,9 @@ button svg, .tool-link svg { width: 17px; height: 17px; stroke-width: 1.8; }
 .auth { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
 .auth form { width: min(100%, 340px); display: grid; gap: 12px; }
 .auth img { width: 140px; margin-bottom: 25px; }
-.auth input { font: inherit; color: var(--text); background: var(--surface); padding: 12px; border: 1px solid var(--line); border-radius: 6px; }
+.auth input[type=password] { min-width: 0; font: inherit; color: var(--text); background: var(--surface); padding: 12px; border: 1px solid var(--line); border-radius: 6px; }
+.auth .remember { display: flex; align-items: flex-start; gap: 10px; padding-top: 4px; line-height: 1.35; cursor: pointer; }
+.auth .remember input { flex: none; width: 19px; height: 19px; margin: 1px 0 0; accent-color: var(--mint); cursor: pointer; }
+.auth .remember small { display: block; margin-top: 4px; color: var(--muted); font-size: 14px; }
+.auth p:empty { display: none; }
 .auth p { color: var(--amber); }

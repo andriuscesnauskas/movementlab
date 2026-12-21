@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__.'/init.php';
+require __DIR__.'/remember.php';
 require __DIR__.'/tracking.php';
 
 function htmlStart(string $title): void {
@@ -15,7 +16,12 @@ function jsonReply(mixed $value,int $status=200): never {
 }
 function loginForm(string $path,string $error=''): never {
     htmlStart('Prisijungimas');
-    echo '<main class="auth"><form method="post" action="'.$path.'"><img src="/movement-lab-white.png" alt="Movement LAB"><h1>Administravimas</h1><label for="password">Slaptažodis</label><input id="password" name="password" type="password" maxlength="256" autocomplete="current-password" required><p role="status">'.htmlspecialchars($error,ENT_QUOTES).'</p><button class="primary">Prisijungti</button></form></main></body></html>';
+    echo '<main class="auth"><form method="post" action="'.$path.'"><img src="/movement-lab-white.png" alt="Movement LAB"><h1>Administravimas</h1><label for="password">Slaptažodis</label><input id="password" name="password" type="password" maxlength="256" autocomplete="current-password" required>';
+    if (publicAddress()!==null) {
+        $checked=($_POST['remember']??null)==='1' ? ' checked' : '';
+        echo '<label class="remember"><input type="checkbox" name="remember" value="1" autocomplete="off"'.$checked.'><span>Įsiminti šią naršyklę '.REMEMBER_DAYS.' dienų<small>Tik šiame tinkle. Rinkis tik asmeniniame įrenginyje.</small></span></label>';
+    }
+    echo '<p role="status">'.htmlspecialchars($error,ENT_QUOTES).'</p><button class="primary">Prisijungti</button></form></main></body></html>';
     exit;
 }
 function mountPage(string $page,string $title,mixed $data): never {
@@ -26,7 +32,7 @@ function mountPage(string $page,string $title,mixed $data): never {
 function sessionOpen(): void {
     session_name('__Host-mlab');
     ini_set('session.use_strict_mode','1');
-    session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Strict']);
+    session_set_cookie_params(['lifetime'=>0]+OWNER_COOKIE_OPTIONS);
     session_start();
 }
 
@@ -50,19 +56,31 @@ try {
     $private=!$tvApi && $path!=='/wod';
     $protectedTimerWrite=$writing && $path==='/api/tv/session';
     $owner=false;
-    if ($private || $protectedTimerWrite || ($path==='/wod' && isset($_COOKIE['__Host-mlab']))) {
-        sessionOpen();
-        $owner=($_SESSION['owner_until']??0)>time();
+    $token=browserToken();
+    $hasSession=isset($_COOKIE['__Host-mlab']);
+    if ($private || $protectedTimerWrite || ($path==='/wod' && ($hasSession || $token!==null))) {
+        if ($hasSession) {
+            sessionOpen();
+            $owner=($_SESSION['owner_until']??0)>time();
+        }
         if ($path==='/atsijungti') {
             if (!$writing) fail(405,'Atsijungimui naudok mygtuką.');
-            $_SESSION=[]; session_destroy();
-            setcookie('__Host-mlab','',['expires'=>1,'path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Strict']);
+            if ($hasSession) {
+                $_SESSION=[]; session_destroy();
+                setcookie('__Host-mlab','',['expires'=>1]+OWNER_COOKIE_OPTIONS);
+            }
+            if ($token!==null) forgetBrowser(database(),$token);
             header('Location: /',true,303); exit;
+        }
+        $address=publicAddress();
+        if (!$owner && $token!==null && $address!==null) {
+            $db=database();
+            $owner=browserIsRemembered($db,$token,$address);
         }
         if (($private || $protectedTimerWrite) && !$owner && $isApi) jsonReply(['error'=>'Prisijunk prie administravimo.'],401);
         if ($private && !$owner && !$writing) loginForm($path);
         if ($private && !$owner) {
-            $db=database();
+            $db??=database();
             $candidate=$_POST['password']??'';
             if (!is_string($candidate) || strlen($candidate)>256) fail(400,'Patikrink slaptažodį.');
             $bucket=hash('sha256',$_SERVER['REMOTE_ADDR']??'local');
@@ -77,13 +95,19 @@ try {
             $hash=query($db,"SELECT value FROM studio_config WHERE name='password_hash'")->fetchColumn();
             if (!$hash || !password_verify($candidate,$hash)) { http_response_code(401); loginForm($path,'Slaptažodis netinka.'); }
             query($db,'DELETE FROM login_attempts WHERE bucket=?',[$bucket]);
-            session_regenerate_id(true); $_SESSION['owner_until']=time()+43200;
+            if (($_POST['remember']??null)==='1' && $address!==null) {
+                // Never issue an unrestricted session alongside a network-bound login.
+                rememberBrowser($db,$address,$hash);
+            } else {
+                if (!$hasSession) sessionOpen();
+                session_regenerate_id(true); $_SESSION['owner_until']=time()+43200;
+            }
             header('Location: '.$path,true,303); exit;
         }
-        session_write_close();
+        if ($hasSession) session_write_close();
     }
     if ($writing && $path==='/api/tv') fail(405,'Viešas ekranas skirtas tik peržiūrai.');
-    $db=database();
+    $db??=database();
     $planId=null;
     if (($path==='/' || $path==='/api/programa') && isset($_GET['plan'])) {
         $planId=filter_var($_GET['plan'],FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);

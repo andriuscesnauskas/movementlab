@@ -2,6 +2,12 @@
 
 Administravimas veikia adresu `/`, studijos ekranas – `/wod`, klientų rezultatų lentelė – `/rezultatai`. Abu privatūs puslapiai naudoja tą pačią savininko sesiją.
 
+## Prisijungimas namuose
+
+Prisijunk prie namų „Wi-Fi“, asmeninėje naršyklėje pažymėk „Įsiminti šią naršyklę 30 dienų“ ir įvesk slaptažodį. Kiekvienoje naršyklėje tai atlik atskirai. Nepažymėjus šios parinkties, įprasta sesija galioja iki 12 valandų.
+
+Kiekvieną kartą serveris patikrina naršyklės slapuką ir viešą IP adresą. Pasikeitus IP adresui ar išvalius slapukus, reikės vėl prisijungti. Įsiminus naršyklę kitame tinkle, ankstesnis įsiminimas pakeičiamas. Mygtukas „Atsijungti“ panaikina įsiminimą toje naršyklėje. Pakeitus administravimo slaptažodį, visi įsiminimo slapukai nustoja galioti.
+
 ## Automatinis diegimas
 
 Svetainės pakeitimus įrašyk į `main` arba į ją sujunk pakeitimų užklausą. „GitHub Actions“ surenka svetainę, patikrina PHP failus ir išsaugo paruoštą versiją šakoje `hostinger`. Surinkimo eigą rodo [diegimų istorija](https://github.com/andriuscesnauskas/movementlab/actions/workflows/hostinger.yml).
