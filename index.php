@@ -19,7 +19,7 @@ function loginForm(string $path,string $error=''): never {
     echo '<main class="auth"><form method="post" action="'.$path.'"><img src="/movement-lab-white.png" alt="Movement LAB"><h1>Administravimas</h1><label for="password">Slaptažodis</label><input id="password" name="password" type="password" maxlength="256" autocomplete="current-password" required>';
     if (publicAddress()!==null) {
         $checked=($_POST['remember']??null)==='1' ? ' checked' : '';
-        echo '<label class="remember"><input type="checkbox" name="remember" value="1" autocomplete="off"'.$checked.'><span>Įsiminti šią naršyklę '.REMEMBER_DAYS.' dienų<small>Tik šiame tinkle. Rinkis tik asmeniniame įrenginyje.</small></span></label>';
+        echo '<label class="remember"><input type="checkbox" name="remember" value="1" autocomplete="off"'.$checked.'><span>Įsiminti iki atsijungimo<small>Veiks tik šioje naršyklėje ir šiame tinkle. Rinkis asmeniniame įrenginyje.</small></span></label>';
     }
     echo '<p role="status">'.htmlspecialchars($error,ENT_QUOTES).'</p><button class="primary">Prisijungti</button></form></main></body></html>';
     exit;
@@ -75,7 +75,7 @@ try {
         $address=publicAddress();
         if (!$owner && $token!==null && $address!==null) {
             $db=database();
-            $owner=browserIsRemembered($db,$token,$address);
+            $owner=resumeBrowser($db,$token,$address,!$isApi);
         }
         if (($private || $protectedTimerWrite) && !$owner && $isApi) jsonReply(['error'=>'Prisijunk prie administravimo.'],401);
         if ($private && !$owner && !$writing) loginForm($path);
