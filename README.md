@@ -4,7 +4,9 @@ Administravimas veikia adresu `/`, studijos ekranas – `/wod`, klientų rezulta
 
 ## Prisijungimas namuose
 
-Prisijunk prie namų „Wi-Fi“, asmeninėje naršyklėje pažymėk „Įsiminti šią naršyklę 30 dienų“ ir įvesk slaptažodį. Kiekvienoje naršyklėje tai atlik atskirai. Nepažymėjus šios parinkties, įprasta sesija galioja iki 12 valandų.
+Prisijunk prie namų „Wi-Fi“, asmeninėje naršyklėje pažymėk „Įsiminti iki atsijungimo“ ir įvesk slaptažodį. Kiekvienoje naršyklėje tai atlik atskirai. Nepažymėjus šios parinkties, įprasta sesija galioja iki 12 valandų.
+
+Kai atidarai puslapį iš įsiminto tinklo, svetainė atnaujina galiojantį slapuką dar 400 dienų. Tai taikoma ir anksčiau įsimintoms naršyklėms. Kol reguliariai naudojiesi svetaine, prisijungimas pratęsiamas automatiškai. Po ilgos pertraukos naršyklė gali būti pašalinusi slapuką.
 
 Kiekvieną kartą serveris patikrina naršyklės slapuką ir viešą IP adresą. Pasikeitus IP adresui ar išvalius slapukus, reikės vėl prisijungti. Įsiminus naršyklę kitame tinkle, ankstesnis įsiminimas pakeičiamas. Mygtukas „Atsijungti“ panaikina įsiminimą toje naršyklėje. Pakeitus administravimo slaptažodį, visi įsiminimo slapukai nustoja galioti.
 
