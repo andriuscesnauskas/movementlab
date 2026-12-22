@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { ChevronUp, ChevronDown, ClipboardList, Monitor, Play, Pause, RotateCcw, Plus, Trash2, Check } from "lucide-react";
+import { ChevronUp, ChevronDown, CalendarDays, ClipboardList, Monitor, Play, Pause, RotateCcw, Plus, Trash2, Check } from "lucide-react";
 import { clockText, days, daySchema, exerciseSet, timeLeft, warmupSchema, type DayId, type DayProgram, type Snapshot, type Version, type Warmup } from "../../lib/wod";
 import { dateSchema, period, studioDate } from "../../lib/tracking";
 import { useBoard, useTime } from "./use-board";
@@ -118,7 +118,7 @@ export default function Admin({ initial }: { initial: Snapshot }) {
   const action = (type: "start" | "pause" | "reset") => { setNotice(""); void send({ type, revision: snapshot.screen.revision }); };
   const group = section === "warmup" ? null : program[section];
   return <main className="admin">
-    <header className="admin-header"><div className="admin-width top-line"><img className="admin-logo" src="/movement-lab-white.png" width={1181} height={276} alt="Movement LAB"/><nav className="admin-links" aria-label="Administravimo puslapiai"><a href="/rezultatai" className="tool-link"><ClipboardList/>Klientų rezultatai</a><a href="/wod" className="tool-link"><Monitor/>TV ekranas</a><form action="/atsijungti" method="post"><button className="tool-link" type="submit">Atsijungti</button></form></nav></div></header>
+    <header className="admin-header"><div className="admin-width top-line"><img className="admin-logo" src="/movement-lab-white.png" width={1181} height={276} alt="Movement LAB"/><nav className="admin-links" aria-label="Administravimo puslapiai"><a href="/rezultatai" className="tool-link"><ClipboardList/>Klientų rezultatai</a><a href="/atostogos" className="tool-link"><CalendarDays/>Atostogos</a><a href="/wod" className="tool-link"><Monitor/>TV ekranas</a><form action="/atsijungti" method="post"><button className="tool-link" type="submit">Atsijungti</button></form></nav></div></header>
     <div className="admin-width editor-shell">
       <h1>Administravimas</h1>
       <section className="live-panel" aria-label="TV valdymas">

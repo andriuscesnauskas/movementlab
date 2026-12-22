@@ -2,6 +2,16 @@
 
 Administravimas veikia adresu `/`, studijos ekranas – `/wod`, klientų rezultatų lentelė – `/rezultatai`. Abu privatūs puslapiai naudoja tą pačią savininko sesiją.
 
+## Trenerių atostogos 2027
+
+Administravimo puslapyje atidaryk [Atostogas](https://admin.movementlab.lt/atostogos). Skiltyje „Trenerių nuorodos“ prie kiekvieno trenerio vardo spausk „Kopijuoti“. Nuorodą perduok tik tam treneriui. Turintis nuorodą gali matyti visos komandos planus ir tvarkyti to trenerio įrašus. Administratoriaus slaptažodžio treneriams nereikia.
+
+Jeigu nuoroda pateko kitam žmogui, paspausk šalia jos esantį panaikinimo mygtuką ir patvirtink. Ankstesnė nuoroda ir ja pradėtos sesijos nustos veikti. Vėl paspaudus „Kopijuoti“ bus sukurta nauja nuoroda.
+
+Kalendoriuje pasirink vieną dieną arba nurodyk atostogų pradžią ir pabaigą imtinai. Pasirinktus pavaduotojus gali pakeisti atskiroms dienoms skiltyje „Pavadavimas pagal dienas“. Geltonas taškas žymi dieną, kuriai dar neparinktas pavaduotojas. Paspaudus trenerio vardą skiltyje „Komanda“, rodomos tik jo atostogos. Dienų skaičius apima ir savaitgalius.
+
+Duomenys saugomi privačios duomenų bazės lentelėse `vacation_plans` ir `vacation_access`. Prieigos ir pavadavimų testus atskiroje laikinoje duomenų bazėje paleidžia `php tests/vacations.php`.
+
 ## Prisijungimas namuose
 
 Prisijunk prie namų „Wi-Fi“, asmeninėje naršyklėje pažymėk „Įsiminti iki atsijungimo“ ir įvesk slaptažodį. Kiekvienoje naršyklėje tai atlik atskirai. Nepažymėjus šios parinkties, įprasta sesija galioja iki 12 valandų.
