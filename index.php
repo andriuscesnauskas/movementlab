@@ -3,6 +3,7 @@ declare(strict_types=1);
 require __DIR__.'/init.php';
 require __DIR__.'/remember.php';
 require __DIR__.'/tracking.php';
+require __DIR__.'/vacations.php';
 
 function htmlStart(string $title): void {
     header('Content-Type: text/html; charset=utf-8');
@@ -16,7 +17,13 @@ function jsonReply(mixed $value,int $status=200): never {
 }
 function loginForm(string $path,string $error=''): never {
     htmlStart('Prisijungimas');
-    echo '<main class="auth"><form method="post" action="'.$path.'"><img src="/movement-lab-white.png" alt="Movement LAB"><h1>Administravimas</h1><label for="password">Slaptažodis</label><input id="password" name="password" type="password" maxlength="256" autocomplete="current-password" required>';
+    echo '<main class="auth"><form method="post" action="'.$path.'"><img src="/movement-lab-white.png" alt="Movement LAB">';
+    if ($path==='/atostogos') {
+        echo '<h1>Atostogos 2027</h1><div class="vac-login">Treneri, atidaryk asmeninę nuorodą, kurią gavai iš administratoriaus.</div><label for="password">Administratoriaus slaptažodis</label>';
+    } else {
+        echo '<h1>Administravimas</h1><label for="password">Slaptažodis</label>';
+    }
+    echo '<input id="password" name="password" type="password" maxlength="256" autocomplete="current-password" required>';
     if (publicAddress()!==null) {
         $checked=($_POST['remember']??null)==='1' ? ' checked' : '';
         echo '<label class="remember"><input type="checkbox" name="remember" value="1" autocomplete="off"'.$checked.'><span>Įsiminti iki atsijungimo<small>Veiks tik šioje naršyklėje ir šiame tinkle. Rinkis asmeniniame įrenginyje.</small></span></label>';
@@ -47,11 +54,26 @@ header('Referrer-Policy: same-origin');
 header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
 
 try {
-    if (!in_array($path,['/','/admin','/admin/rezultatai','/rezultatai','/wod','/atsijungti','/api/programa','/api/rezultatai','/api/tv','/api/tv/session'],true)) fail(404,'Puslapis nerastas.');
+    $vacationPage=$path==='/atostogos' || $path==='/api/atostogos';
+    if (!$vacationPage && !in_array($path,['/','/admin','/admin/rezultatai','/rezultatai','/wod','/atsijungti','/api/programa','/api/rezultatai','/api/tv','/api/tv/session','/atostogos/kvietimas'],true)) fail(404,'Puslapis nerastas.');
     if ($path==='/admin' || $path==='/admin/rezultatai') { header('Location: '.($path==='/admin'?'/':'/rezultatai'),true,308); exit; }
     if (!in_array($method,['GET','POST','HEAD'],true)) fail(405,'Šis veiksmas negalimas.');
     $writing=$method==='POST';
     if ($writing && isset($_SERVER['HTTP_ORIGIN']) && $_SERVER['HTTP_ORIGIN']!=='https://'.($_SERVER['HTTP_HOST']??'')) fail(403,'Netinkama užklausos kilmė.');
+    if ($path==='/atostogos/kvietimas') {
+        if (!$writing) mountPage('invite','Trenerio nuoroda',null);
+        $db=database();
+        ensureVacations($db);
+        $access=transact($db,function() use ($db) {
+            $coach=vacationIdentity($db,$_POST['invite']??null,'invite');
+            if ($coach===null) fail(403,'Nuoroda nebegalioja. Paprašyk administratoriaus naujos nuorodos.');
+            return vacationKey($db,$coach,'session');
+        });
+        sessionOpen();
+        session_regenerate_id(true);
+        $_SESSION['vacation_access']=$access;
+        header('Location: /atostogos',true,303); exit;
+    }
     $tvApi=$path==='/api/tv' || $path==='/api/tv/session';
     $private=!$tvApi && $path!=='/wod';
     $protectedTimerWrite=$writing && $path==='/api/tv/session';
@@ -65,21 +87,30 @@ try {
         }
         if ($path==='/atsijungti') {
             if (!$writing) fail(405,'Atsijungimui naudok mygtuką.');
+            $coachLogout=!$owner && isset($_SESSION['vacation_access']) && $token===null;
             if ($hasSession) {
                 $_SESSION=[]; session_destroy();
                 setcookie('__Host-mlab','',['expires'=>1]+OWNER_COOKIE_OPTIONS);
             }
             if ($token!==null) forgetBrowser(database(),$token);
-            header('Location: /',true,303); exit;
+            header('Location: '.($coachLogout?'/atostogos':'/'),true,303); exit;
         }
         $address=publicAddress();
         if (!$owner && $token!==null && $address!==null) {
             $db=database();
             $owner=resumeBrowser($db,$token,$address,!$isApi);
         }
-        if (($private || $protectedTimerWrite) && !$owner && $isApi) jsonReply(['error'=>'Prisijunk prie administravimo.'],401);
-        if ($private && !$owner && !$writing) loginForm($path);
-        if ($private && !$owner) {
+        $vacationAccess=$vacationPage ? ($_SESSION['vacation_access']??null) : null;
+        $coach=null;
+        if ($vacationPage && !$owner && $vacationAccess!==null) {
+            $db??=database();
+            ensureVacations($db);
+            $coach=vacationIdentity($db,$vacationAccess,'session');
+        }
+        $authorized=$owner || ($vacationPage && $coach!==null);
+        if (($private || $protectedTimerWrite) && !$authorized && $isApi) jsonReply(['error'=>$vacationPage?'Prisijunk iš naujo per savo nuorodą.':'Prisijunk prie administravimo.'],401);
+        if ($private && !$authorized && !$writing) loginForm($path);
+        if ($private && !$authorized) {
             $db??=database();
             $candidate=$_POST['password']??'';
             if (!is_string($candidate) || strlen($candidate)>256) fail(400,'Patikrink slaptažodį.');
@@ -119,6 +150,22 @@ try {
         if (strlen($body)>3500000) fail(413,'Užklausa per didelė.');
         $cmd=json_decode($body,true);
         if (!is_array($cmd)) fail(400,'Patikrink įvestus duomenis.');
+    }
+    if ($vacationPage) {
+        if (!$isApi && $writing) fail(405,'Netinkamas veiksmas.');
+        ensureVacations($db);
+        if ($writing) {
+            $link=transact($db,function() use ($db,$cmd,$owner,$coach,$vacationAccess) {
+                if (!$owner && ($coach===null || vacationIdentity($db,$vacationAccess,'session')!==$coach)) {
+                    fail(403,'Prisijunk iš naujo per savo nuorodą.');
+                }
+                return changeVacation($db,$cmd,$coach);
+            });
+        }
+        $view=vacationView($db,$coach);
+        if (isset($link)) $view['invite']=$link;
+        if ($isApi) jsonReply($view);
+        mountPage('vacations','Atostogos 2027',$view);
     }
     if ($path==='/api/tv/session' && $writing) {
         if (array_keys($cmd)!==['day']) fail(400,'Netinkama treniruotė.');
