@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
-  ArrowLeft, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Copy,
-  Link2, LogOut, Pencil, Plus, Trash2, Unlink, X
+  ArrowLeft, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight,
+  LogOut, Pencil, Plus, Trash2, X
 } from "lucide-react";
 import { shiftDate, studioDate } from "../lib/tracking";
 
@@ -9,9 +9,9 @@ type Entry = {
   id?: number; revision?: number; coach: string; start: string; end: string;
   cover: string[]; overrides: Record<string, string[]>;
 };
-type View = { coaches: string[]; viewer: string | null; records: Entry[]; activeLinks?: string[] };
-type Task = { type: "links" } | { type: "day"; date: string } | { type: "edit"; item: Entry; date?: string };
-type Action = { type: "link" | "revoke"; coach: string } | (Entry & { type: "delete" | "save" });
+type View = { coaches: string[]; records: Entry[] };
+type Task = { type: "day"; date: string } | { type: "edit"; item: Entry; date?: string };
+type Action = Entry & { type: "delete" | "save" };
 const months = ["Sausis","Vasaris","Kovas","Balandis","Gegužė","Birželis","Liepa","Rugpjūtis","Rugsėjis","Spalis","Lapkritis","Gruodis"];
 const shortMonths = ["Sau","Vas","Kov","Bal","Geg","Bir","Lie","Rgp","Rgs","Spa","Lap","Gru"];
 const weekdays = ["Pr","An","Tr","Kt","Pn","Št","Sk"];
@@ -46,23 +46,7 @@ function coverRuns(item: Entry) {
   return runs;
 }
 
-export function Invite() {
-  const form = useRef<HTMLFormElement>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    const token = location.hash.slice(1);
-    history.replaceState(null,"",location.pathname);
-    if (!/^[a-f0-9]{64}$/.test(token)) { setFailed(true); return; }
-    form.current!.querySelector("input")!.value = token;
-    form.current!.submit();
-  }, []);
-  return <main className="auth"><form ref={form} method="post" action="/atostogos/kvietimas">
-    <img src="/movement-lab-white.png" alt="Movement LAB"/><input type="hidden" name="invite"/>
-    <p>{failed ? "Atidaryk visą trenerio nuorodą." : "Atidaromas atostogų kalendorius…"}</p>
-  </form></main>;
-}
-
-async function request(action?: Action): Promise<View & {invite?: string}> {
+async function request(action?: Action): Promise<View> {
   const res = await fetch("/api/atostogos",action ? {
     method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(action)
   } : {cache:"no-store"});
@@ -131,7 +115,7 @@ function Editor({view, item, date, close, save, busy, error}: {
     <form onSubmit={e=>{e.preventDefault(); if (!busy && !problem && !confirm) save({...draft, type:"save",
       cover:multiple ? cover : coverAt(draft,start), overrides:multiple ? exceptions : {}});}}>
       <fieldset disabled={busy}>
-        {item.id || view.viewer ? <div className="vac-person" style={color(view.coaches.indexOf(coach))}><b>{coach[0]}</b>{coach}</div> :
+        {item.id ? <div className="vac-person" style={color(view.coaches.indexOf(coach))}><b>{coach[0]}</b>{coach}</div> :
           <label>Atostogaus<select value={coach} onChange={e=>patch({coach:e.target.value,cover:[],overrides:{}})}>
             {view.coaches.map(n=><option key={n}>{n}</option>)}</select></label>}
         <div className="vac-range">
@@ -177,21 +161,18 @@ export default function Vacations({initial}: {initial:View}) {
   const [error,setError] = useState("");
   const [notice,setNotice] = useState("");
   const [busy,setBusy] = useState(false);
-  const [link,setLink] = useState<{name:string;url:string;copied:boolean}|null>(null);
-  const [revoke,setRevoke] = useState("");
-  const {coaches, viewer, records} = view;
+  const {coaches, records} = view;
   const start = first(month), end = last(month);
   const shown = records.filter(r=>!filter || filter===r.coach);
   const leading = (new Date(start+"T12:00Z").getUTCDay()+6)%7;
   const cellCount = Math.ceil((leading+Number(end.slice(8)))/7)*7;
   const at = (date:string) => records.filter(r=>onDay(r,date));
-  const canEdit = (r:Entry)=>!viewer || viewer===r.coach;
   const open = (next: Task|null)=>{
-    setError(""); setNotice(""); setTask(next); setLink(null); setRevoke("");
+    setError(""); setNotice(""); setTask(next);
   };
   const create = (d: string = today>=start && today<=end ? today : start) => {
     const available=coaches.filter(name=>!at(d).some(r=>r.coach===name || coverAt(r,d).includes(name)));
-    const coach=viewer || (available.includes(filter) && filter) || available[0] || coaches[0];
+    const coach=(available.includes(filter) && filter) || available[0] || coaches[0];
     open({type:"edit",item:{coach,start:d,end:d,cover:[],overrides:{}}});
   };
   useEffect(()=>{
@@ -217,45 +198,34 @@ export default function Vacations({initial}: {initial:View}) {
 
   async function save(action:Action) {
     if (busy) return;
-    setBusy(true);setError("");setLink(null);
+    setBusy(true);setError("");
     try {
-      const {invite,...result}=await request(action);
-      setView(result);
-      if (invite) {
-        const url=location.origin+"/atostogos/kvietimas#"+invite;
-        let copied=false;
-        try { await navigator.clipboard.writeText(url); copied=true; } catch { /* The field also allows manual copying. */ }
-        setLink({name:action.coach,url,copied});
-      } else if (action.type==="revoke") {
-        setRevoke(""); setNotice("Nuoroda panaikinta.");
-      } else {
-        if (action.type==="save") {
-          setMonth(monthOf(action.start));
-          if (filter && filter!==action.coach) setFilter("");
-        }
-        open(null); setNotice(action.type==="delete" ? "Atostogos pašalintos." : "Atostogos išsaugotos.");
+      setView(await request(action));
+      if (action.type==="save") {
+        setMonth(monthOf(action.start));
+        if (filter && filter!==action.coach) setFilter("");
       }
+      open(null); setNotice(action.type==="delete" ? "Atostogos pašalintos." : "Atostogos išsaugotos.");
     } catch (e) {setError(e instanceof Error && !(e instanceof TypeError) ? e.message : "Nepavyko išsaugoti. Patikrink ryšį ir bandyk dar kartą.");}
     finally {setBusy(false);}
   }
   function entry(r:Entry, day?:string) {
     const runs=day ? [{...r,cover:coverAt(r,day)}] : coverRuns(r);
     const contents=<>
-      <span className="vac-entry-top"><i/>{r.coach}{canEdit(r)&&<Pencil/>}</span>
+      <span className="vac-entry-top"><i/>{r.coach}<Pencil/></span>
       {!day && <strong>{caption(r)}</strong>}
       {runs.map(run=><span className={run.cover.length?"":"vac-warn"} key={run.start}>
         {runs.length>1 ? caption(run)+" · " : ""}{coverText(run.cover)}
       </span>)}
     </>;
     const style=color(coaches.indexOf(r.coach));
-    return canEdit(r) ? <button className="vac-entry" style={style} key={r.id} onClick={()=>open({type:"edit",item:r,date:day})}>{contents}</button>
-      : <div className="vac-entry" style={style} key={r.id}>{contents}</div>;
+    return <button className="vac-entry" style={style} key={r.id} onClick={()=>open({type:"edit",item:r,date:day})}>{contents}</button>;
   }
   return <main className="vac">
     <header className="admin-header"><div className="vac-width top-line">
       <img className="admin-logo" src="/movement-lab-white.png" width={1181} height={276} alt="Movement LAB"/>
       <nav className="admin-links" aria-label="Navigacija">
-        {viewer ? <b>{viewer}</b> : <a className="tool-link" href="/"><ArrowLeft/>Administravimas</a>}
+        <a className="tool-link" href="/"><ArrowLeft/>Administravimas</a>
         <form action="/atsijungti" method="post"><button type="submit" className="tool-link" aria-label="Atsijungti"><LogOut/><span>Atsijungti</span></button></form>
       </nav>
     </div></header>
@@ -263,7 +233,6 @@ export default function Vacations({initial}: {initial:View}) {
       <div className="vac-head">
         <h1>Atostogos <span>2027</span></h1>
         <div className="vac-tools">
-          {!viewer && <button className="secondary" onClick={()=>open({type:"links"})}><Link2/>Trenerių nuorodos</button>}
           <button className="primary" onClick={()=>create()}><Plus/>Žymėti atostogas</button>
         </div>
       </div>
@@ -326,25 +295,9 @@ export default function Vacations({initial}: {initial:View}) {
     {task?.type==="edit" && <Editor {...task} view={view} close={()=>open(null)} busy={busy} save={save} error={error}/>}
     {task?.type==="day" && <Modal title={"2027 m. "+dayName(task.date)+" d."} close={()=>open(null)} busy={false}>
       <div className="vac-list">{at(task.date).map(r=>entry(r,task.date))}</div>
-      {(!viewer || !at(task.date).some(r=>r.coach===viewer)) && <div className="vac-actions">
+      <div className="vac-actions">
         <button className="primary" onClick={()=>create(task.date)}><Plus/>Žymėti atostogas</button>
-      </div>}
-    </Modal>}
-    {task?.type==="links" && !viewer && <Modal title="Trenerių nuorodos" close={()=>open(null)} busy={busy}>
-      <p>Kiekvienam treneriui nusiųsk jo asmeninę nuorodą. Ją turintis žmogus matys visų planus ir galės keisti tik to trenerio atostogas.</p>
-      {coaches.map((name,i)=><div className="vac-link-row" key={name}>
-        <span className="vac-person" style={color(i)}><b>{name[0]}</b>{name}</span>
-        <button disabled={busy} className="secondary" onClick={()=>{setRevoke("");void save({type:"link",coach:name});}}><Copy/>Kopijuoti</button>
-        {view.activeLinks?.includes(name) && <button disabled={busy} className="vac-icon vac-red" aria-label={"Panaikinti nuorodą · "+name}
-          title="Panaikinti nuorodą" onClick={()=>{setLink(null);setRevoke(name);}}><Unlink/></button>}
-      </div>)}
-      {link && <label className="vac-link">{link.name} · {link.copied?"nuoroda nukopijuota":"nukopijuok šią nuorodą"}
-        <input readOnly value={link.url} onFocus={e=>e.target.select()} onClick={e=>e.currentTarget.select()}/></label>}
-      {revoke && <div className="vac-confirm"><strong>{revoke} · panaikinti nuorodą ir užbaigti prisijungimus?</strong>
-        <div className="vac-actions"><button className="secondary" onClick={()=>setRevoke("")}>Atšaukti</button>
-          <button disabled={busy} className="secondary vac-red" onClick={()=>void save({type:"revoke",coach:revoke})}>Panaikinti</button></div></div>}
-      {error && <p className="vac-error" role="alert">{error}</p>}
-      {notice && !link && !revoke && <p role="status">{notice}</p>}
+      </div>
     </Modal>}
   </main>;
 }

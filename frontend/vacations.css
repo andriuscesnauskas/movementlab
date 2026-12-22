@@ -1,8 +1,7 @@
 .vac { min-height:100vh; padding-bottom:40px; background:#0e1922; --panel:#14242f; --soft:#233844; }
 .vac-width { width:min(calc(100% - 56px),1180px); margin:auto; }
 .vac .top-line { min-height:70px; }
-.vac .admin-links b { font-size:15px; color:var(--mint); margin-right:12px; }
-.vac-head,.vac-tools,.vac-cal-head,.vac-arrows,.vac-hint,.vac-team>div,.vac-team button,.vac-person,.vac-entry-top,.vac-actions,.vac-dialog-head,.vac-link-row,.vac-daily-line>div:first-child { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.vac-head,.vac-tools,.vac-cal-head,.vac-arrows,.vac-hint,.vac-team>div,.vac-team button,.vac-person,.vac-entry-top,.vac-actions,.vac-dialog-head,.vac-daily-line>div:first-child { display:flex; align-items:center; justify-content:space-between; gap:10px; }
 .vac-head { margin:36px 0 24px; }
 .vac h1 { font-size:clamp(34px,4vw,48px); line-height:1.04; letter-spacing:-.05em; }
 .vac h1 span { color:var(--mint); }
@@ -11,7 +10,7 @@
 .vac-tools button,.vac .primary,.vac .secondary { border-radius:7px; }
 .vac-months { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:4px; background:var(--panel); padding:5px; border-radius:10px; border:1px solid var(--line); margin-bottom:18px; }
 .vac-months button { border-radius:6px; min-height:38px; position:relative; font-size:15px; color:#c1d1d7; font-weight:600; }
-.vac-months button:hover,.vac-team button:hover,.vac-icon:hover:enabled,.vac-choices button:hover,.vac-entry:is(button):hover { background:var(--soft); }
+.vac-months button:hover,.vac-team button:hover,.vac-icon:hover:enabled,.vac-choices button:hover,.vac-entry:hover { background:var(--soft); }
 .vac-months button[aria-pressed=true] { color:#10251c; background:var(--mint); }
 .vac-months i { position:absolute; bottom:4px; left:calc(50% - 2px); width:4px; height:4px; border-radius:50%; background:currentColor; }
 .vac-layout { display:grid; grid-template-columns:minmax(0,1fr) clamp(295px,28%,346px); gap:20px; align-items:start; }
@@ -93,9 +92,6 @@ body:has(.vac-dialog[open]) { overflow:hidden; }
 .vac-actions .vac-red.vac-icon { margin-right:auto; padding:0; }
 .vac-dialog .vac-red { color:#ffa49d; }
 .vac-confirm { margin-top:18px; font-size:15px; line-height:1.4; }
-.vac-link-row { padding:11px 0; border-top:1px solid var(--line); }
-.vac-link-row .secondary { margin-left:auto; }
-.vac-link { color:var(--mint); margin-top:14px; }
 @media(max-width:1030px) {
   .vac-width { width:calc(100% - 32px); }
   .vac-layout { grid-template-columns:minmax(0,1fr) 270px; gap:14px; }
@@ -138,11 +134,9 @@ body:has(.vac-dialog[open]) { overflow:hidden; }
   .vac-range input { appearance:none; padding:5px; font-size:15px; }
   .vac-actions button { padding:7px 11px; }
   .vac-choices button { font-size:14px; }
-  .vac-link-row { gap:5px; }
-  .vac-link-row .secondary { padding-inline:7px; font-size:13px; }
 }
 @media(max-width:380px) {
-  .vac-tools svg,.vac-choices svg,.vac-link-row .vac-person b { display:none; }
+  .vac-tools svg,.vac-choices svg { display:none; }
   .vac-hint { font-size:11px; }
   .vac-dialog h2 { font-size:19px; }
   .vac-choices button,.vac-daily-line .vac-choices button { font-size:13px; }
@@ -150,4 +144,3 @@ body:has(.vac-dialog[open]) { overflow:hidden; }
   .vac-day { padding-inline:0; }
   .vac-labels>span { width:16px; }
 }
-.vac-login { color:var(--muted); line-height:1.45; margin-bottom:9px; }
